@@ -1,0 +1,6 @@
+from typing import Sequence, TypeVar
+
+T = TypeVar('T')
+
+def list_t_to_list_t(the_list: list[T]) -> list[T]: ...
+def typed_variadic_tuple_generic_passthrough(x: tuple[T, ...]) -> Sequence[T]: ...

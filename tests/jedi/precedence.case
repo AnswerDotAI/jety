@@ -1,0 +1,83 @@
+"""
+Test Jedi's operation understanding. Jedi should understand simple additions,
+multiplications, etc.
+"""
+# -----------------
+# numbers
+# -----------------
+x = (1, 'a', 1.0)
+
+#? float()
+x[1 + 1]
+
+index = 0 + 1
+
+#? str()
+x[index]
+
+#? int()
+x[1 + (-1)]
+
+a = "a"*3
+#? str()
+a
+a = 3 * "a"
+#? str()
+a
+
+a = 3 * "a"
+#? str()
+a
+
+#? int()
+(3 ** 3)
+#? bool()
+(3 == 'a')
+
+class X():
+    foo = 2
+#? int()
+(X.foo ** 3)
+
+# in
+# -----------------
+
+if 'X' in 'Y':
+    a = 3
+else:
+    a = ''
+#? str()
+a
+
+if 'X' not in 'Y':
+    b = 3
+else:
+    b = ''
+#? int()
+b
+
+# -----------------
+# stubs
+# -----------------
+
+from datetime import datetime, timedelta
+
+#? datetime()
+(datetime.now() - timedelta())
+#? timedelta()
+(datetime.now() - datetime.now())
+#? timedelta()
+(timedelta() - timedelta())
+
+# -----------------
+# magic methods
+# -----------------
+
+class C:
+    def __sub__(self, other) -> int: ...
+    def __radd__(self, other) -> float: ...
+
+#? int()
+(C() - object())
+#? float()
+(object() + C())

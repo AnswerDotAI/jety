@@ -1,0 +1,345 @@
+"""
+std library stuff
+"""
+
+# -----------------
+# builtins
+# -----------------
+arr = ['']
+
+#? str()
+sorted(arr)[0]
+
+#? str()
+next(reversed(arr))
+next(reversed(arr))
+
+
+#? str()
+next(open(''))
+
+#? int()
+{'a':2}.setdefault('a', 3)
+
+# Compiled classes should have the meta class attributes.
+#? ['__itemsize__']
+tuple.__itemsize__
+#? []
+tuple().__itemsize__
+
+# -----------------
+# type() calls with one parameter
+# -----------------
+#? int
+type(1)
+#? int
+type(int())
+#? type
+type(int)
+#? type
+type(type)
+#? list
+type([])
+
+#? GeneratorType
+type(x for x in [])
+#? FunctionType
+type(lambda: x)
+
+import math
+import os
+#? ModuleType
+type(math)
+class X(): pass
+#? type
+type(X)
+
+# -----------------
+# type() calls with multiple parameters
+# -----------------
+
+X = type('X', (object,), dict(a=1))
+
+#?
+X.a
+#? X
+X
+
+if os.path.isfile():
+    #? ['abspath']
+    fails = os.path.abspath
+
+with open('foo') as f:
+    for line in f.readlines():
+        #? str()
+        line
+# -----------------
+# enumerate
+# -----------------
+for i, j in enumerate(["as", "ad"]):
+    #? int()
+    i
+    #? str()
+    j
+
+# -----------------
+# re
+# -----------------
+import re
+c = re.compile(r'a')
+# re.compile should not return str -> issue #68
+#? []
+c.startswith
+#? int()
+c.match('a').start()
+
+#? int()
+re.match(r'a', 'a').start()
+
+for a in re.finditer('a', 'a'):
+    #? int()
+    a.start()
+
+# -----------------
+# ref
+# -----------------
+import weakref
+
+class Referent: pass
+obj = Referent()
+#? Any
+weakref.proxy(obj)
+#? ReferenceType()
+weakref.ref(obj)
+#? Referent() None
+weakref.ref(obj)()
+
+# -----------------
+# sqlite3 (#84)
+# -----------------
+
+import sqlite3
+con = sqlite3.connect(':memory:')
+#? sqlite3.Connection()
+con
+#? sqlite3.Cursor()
+con.cursor()
+
+with sqlite3.connect(':memory:') as c:
+    #? sqlite3.Connection()
+    c
+
+# -----------------
+# hashlib
+# -----------------
+
+import hashlib
+
+#? ['md5']
+hashlib.md5
+
+# -----------------
+# copy
+# -----------------
+
+import copy
+#? int()
+copy.deepcopy(1)
+
+#?
+copy.copy()
+
+# -----------------
+# json
+# -----------------
+
+# JSON stubs do not claim to know the type of the parsed result.
+import json
+#? Any
+json.load(open('data'))
+#? Any
+json.loads('[1]')
+
+# -----------------
+# random
+# -----------------
+
+import random
+class A(object):
+    def say(self): pass
+class B(object):
+    def shout(self): pass
+cls = random.choice([A, B])
+#? A B
+cls
+#? []
+cls().s
+
+# -----------------
+# random
+# -----------------
+
+import zipfile
+z = zipfile.ZipFile("foo")
+#? ['upper']
+z.read('name').upper
+
+# -----------------
+# contextlib
+# -----------------
+
+from typing import Iterator
+import contextlib
+from io import StringIO
+with contextlib.closing(StringIO('asd')) as string:
+    #? StringIO()
+    string
+
+@contextlib.contextmanager
+def cm1() -> Iterator[float]:
+    yield 1
+with cm1() as x:
+    #? float()
+    x
+
+@contextlib.contextmanager
+def cm2() -> float:
+    yield 1
+with cm2() as x:
+    #?
+    x
+
+@contextlib.contextmanager
+def cm3() -> Iterator[int]:
+    yield 3
+with cm3() as x:
+    #? int()
+    x
+
+# -----------------
+# operator
+# -----------------
+# -----------------
+# shlex
+# -----------------
+
+# Github issue #929
+import shlex
+qsplit = shlex.split("foo, ferwerwerw werw werw e")
+for part in qsplit:
+    #? str()
+    part
+
+# -----------------
+# staticmethod, classmethod params
+# -----------------
+
+class F():
+    def __init__(self):
+        self.my_variable = 3
+
+    @staticmethod
+    def my_func(param:str) -> str:
+        #? []
+        param.my_
+        #? ['upper']
+        param.uppe
+        #? str()
+        return param
+
+    @staticmethod
+    def my_func_without_call(param):
+        #? []
+        param.my_
+        #? []
+        param.uppe
+        #?
+        return param
+
+    @classmethod
+    def my_method_without_call(cls, param):
+        #?
+        cls.my_variable
+        #? ['my_method', 'my_method_without_call']
+        cls.my_meth
+        #?
+        return param
+
+    @classmethod
+    def my_method(cls, param:str) -> str:
+        #?
+        cls.my_variable
+        #? ['my_method', 'my_method_without_call']
+        cls.my_meth
+        #? str()
+        return param
+
+#? str()
+F.my_func('')
+#? str()
+F.my_method('')
+
+# -----------------
+# Unknown metaclass
+# -----------------
+
+# Github issue 1321
+class Meta(object):
+    pass
+
+class Test(metaclass=Meta):
+    def test_function(self):
+        result = super(Test, self).test_function()
+        #? []
+        result.
+
+# -----------------
+# Enum
+# -----------------
+
+import enum
+
+class X(enum.Enum):
+    attr_x = 3
+    attr_y = 2.0
+
+#? ['mro']
+X.mro
+#? ['attr_x', 'attr_y']
+X.attr_
+#? str()
+X.attr_x.name
+#? int()
+X.attr_x.value
+#? str()
+X.attr_y.name
+#? float()
+X.attr_y.value
+#? str()
+X(3).name
+#? float()
+X(3).attr_x.attr_y.value
+
+# -----------------
+# functools
+# -----------------
+import functools
+
+def convert(s: str, *, base: int) -> int: return int(s, base)
+basetwo = functools.partial(convert, base=2)
+#? int()
+basetwo('11')
+
+@functools.lru_cache
+def x() -> int: ...
+@functools.lru_cache()
+def y() -> float: ...
+@functools.lru_cache(8)
+def z() -> str: ...
+
+#? int()
+x()
+#? float()
+y()
+#? str()
+z()

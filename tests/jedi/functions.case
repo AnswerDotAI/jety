@@ -1,0 +1,54 @@
+def array(first_param):
+    #? ['first_param']
+    first_param
+    return list()
+
+#? []
+array.first_param
+#? []
+array.first_param.
+func = array
+#? []
+func.first_param
+
+#? ['array']
+arr
+
+# -----------------
+# closures
+# -----------------
+def a():
+    l = 3
+    def func_b():
+        l = ''
+        #? str()
+        l
+    #? ['func_b']
+    func_b
+    #? int()
+    l
+
+# -----------------
+# *args
+# -----------------
+
+def args_func(*args):
+    #? tuple()
+    return args
+def kwargs_func(**kwargs):
+    #? ['keys']
+    kwargs.keys
+    #? dict()
+    return kwargs
+def func_without_call(*args, **kwargs):
+    #? tuple()
+    args
+    #? dict()
+    kwargs
+
+# -----------------
+# magic methods
+# -----------------
+def a(): pass
+#? ['__closure__']
+a.__closure__

@@ -11,10 +11,10 @@ requires-python = ">=3.11"
 license = "Apache-2.0"
 authors = [{name = "Jeremy Howard", email = "github@jhoward.fastmail.fm"}]
 classifiers = ["Programming Language :: Python :: 3", "Programming Language :: Python :: 3 :: Only"]
-dependencies = []
+dependencies = ["fastcore>=2.3.22", "ty>=1.4.0"]
 
 [project.optional-dependencies]
-dev = ["fastship"]
+dev = ["fastship", "pytest"]
 
 [project.urls]
 Homepage = "https://github.com/AnswerDotAI/jety"
@@ -30,3 +30,6 @@ version = { attr = "jety.__version__" }
 
 [tool.setuptools.packages.find]
 include = ["jety"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

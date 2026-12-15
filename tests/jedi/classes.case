@@ -1,0 +1,423 @@
+def find_class():
+    """ This scope is special, because its in front of TestClass """
+    #? ['ret']
+    TestClass.ret
+    if 1:
+        #? ['ret']
+        TestClass.ret
+
+class FindClass():
+    #? []
+    TestClass.ret
+    if a:
+        #? []
+        TestClass.ret
+
+    def find_class(self):
+        #? ['ret']
+        TestClass.ret
+        if 1:
+            #? ['ret']
+            TestClass.ret
+
+#? []
+FindClass().find_class.self
+#? []
+FindClass().find_class.self.find_class
+
+# set variables, which should not be included, because they don't belong to the
+# class
+second = 1
+second = ""
+class TestClass(object):
+    var_class: 'TestClass' = ...
+    self.pseudo_var = 3
+
+    def __init__(self2, first_param, second_param, third=1.0):
+        self2.var_inst = first_param
+        self2.second = second_param
+        self2.first = first_param
+        self2.first.var_on_argument = 5
+        a = 3
+
+    def var_func(self):
+        return 1
+
+    def get_first(self):
+        # traversal
+        self.second_new = self.second
+        return self.var_inst
+
+    def values(self):
+        self.var_local = 3
+        #? ['var_class', 'var_func', 'var_inst', 'var_local']
+        self.var_
+        #?
+        var_local
+
+    def ret(self, a1):
+        # should not know any class functions!
+        #?
+        values
+        #? ['return']
+        retu
+        return a1
+
+# should not work
+#? []
+var_local
+#? []
+var_inst
+#? []
+var_func
+
+# instance
+inst = TestClass(1, 2)
+
+#? ['var_class', 'var_func', 'var_inst', 'var_local']
+inst.var
+
+#? ['var_class', 'var_func']
+TestClass.var
+
+#? int()
+inst.var_local
+#? []
+TestClass.var_local.
+#?
+TestClass.pseudo_var
+#?
+TestClass().pseudo_var
+
+#? ['var_class']
+TestClass.var_class.var_class.var_class.var_class
+
+# operations (+, *, etc) shouldn't be InstanceElements - #246
+class A():
+    def __init__(self):
+        self.addition = 1 + 2
+#? int()
+A().addition
+
+a = A()
+#? 8 None
+a.addition = None
+
+
+# -----------------
+# inheritance
+# -----------------
+
+class Base(object):
+    def method_base(self):
+        return 1
+
+class SuperClass(Base):
+    class_super = 3
+    def __init__(self):
+        self.var_super = ''
+    def method_super(self):
+        self.var2_super = list
+
+class Mixin(SuperClass):
+    def method_mixin(self):
+        return int
+
+#? 20 SuperClass
+class SubClass(SuperClass):
+    class_sub = 3
+    def __init__(self):
+        self.var_sub = ''
+    def method_sub(self):
+        self.var_sub = list
+        return tuple
+
+instance = SubClass()
+
+#? ['method_base', 'method_sub', 'method_super']
+instance.method_
+#? ['var2_super', 'var_sub', 'var_super']
+instance.var
+#? ['class_sub', 'class_super']
+instance.class_
+
+#? ['method_base', 'method_sub', 'method_super']
+SubClass.method_
+#? []
+SubClass.var
+#? ['class_sub', 'class_super']
+SubClass.class_
+
+# -----------------
+# inheritance of builtins
+# -----------------
+
+class Base(str):
+    pass
+
+#? ['upper']
+Base.upper
+#? ['upper']
+Base().upper
+
+# -----------------
+# multiple inheritance # 1071
+# -----------------
+
+class FactorMixin(object):
+    FACTOR_1 = 0.1
+
+class Calc(object):
+    def sum(self, a, b):
+        self.xxx = 3
+        return a + b
+
+class BetterCalc(Calc, FactorMixin):
+    def multiply_factor(self, a):
+        return a * self.FACTOR_1
+
+calc = BetterCalc()
+#? ['sum']
+calc.sum
+#? ['multiply_factor']
+calc.multip
+#? ['FACTOR_1']
+calc.FACTOR_1
+#? ['xxx']
+calc.xxx
+
+# -----------------
+# __call__
+# -----------------
+
+class CallClass():
+    def __call__(self) -> int:
+        return 1
+
+#? int()
+CallClass()()
+
+# -----------------
+# variable assignments
+# -----------------
+
+class V:
+    def __init__(self, a:int):
+        self.a = a
+
+    def ret(self) -> int:
+        return self.a
+
+    d = b
+    b = ret
+    if 1:
+        c = b
+
+#? int()
+V(1).b()
+#? int()
+V(1).c()
+#?
+V(1).d()
+
+
+# -----------------
+# ordering
+# -----------------
+class A():
+    def b(self) -> int:
+        #? int()
+        a_func()
+        #? str()
+        self.a_func()
+        return a_func()
+
+    def a_func(self) -> str:
+        return ""
+
+def a_func() -> int:
+    return 1
+
+#? int()
+A().b()
+#? str()
+A().a_func()
+
+# -----------------
+# nested classes
+# -----------------
+class A():
+    class B():
+        pass
+    def b(self) -> float:
+        return 1.0
+
+#? float()
+A().b()
+
+
+class GetattrArray():
+    def __getattr__(self, name) -> list[int]:
+        return [1]
+
+#? int()
+GetattrArray().something[0]
+#? []
+GetattrArray().something
+
+class WeirdGetattr:
+    class __getattr__():
+        pass
+
+#? []
+WeirdGetattr().something
+
+
+# -----------------
+# private vars
+# -----------------
+class PrivateVar():
+    def __init__(self):
+        self.__var = 1
+        #? int()
+        self.__var
+        #? ['__var']
+        self.__var
+
+    def __private_func(self) -> int:
+        return 1
+
+
+    def wrap_private(self) -> int:
+        return self.__private_func()
+#? int()
+PrivateVar().wrap_private()
+
+# -----------------
+# super
+# -----------------
+class Super(object):
+    a = 3
+    def return_sup(self) -> int:
+        return 1
+SuperCopy = Super
+
+class TestSuper(Super):
+    #?
+    super()
+    def return_sup(self) -> int:
+        #? int()
+        return super().return_sup()
+
+#? int()
+TestSuper().return_sup()
+
+
+Super = 3
+
+class Foo():
+    def foo(self) -> int:
+        return 1
+# Somehow overwriting the same name caused problems (#1044)
+class Foo(Foo):
+    def foo(self):
+        #? int()
+        super().foo()
+
+# -----------------
+# if flow at class level
+# -----------------
+class TestX(object):
+    def normal_method(self) -> int:
+        return 1
+
+    if True:
+        def conditional_method(self) -> int:
+            var = self.normal_method()
+            #? int()
+            var
+            return 2
+
+    def other_method(self):
+        var = self.conditional_method()
+        #? int()
+        var
+
+# -----------------
+# mro method
+# -----------------
+
+class A(object):
+    a = 3
+
+#? ['mro']
+A.mro
+#? []
+A().mro
+
+
+# -----------------
+# mro resolution
+# -----------------
+
+class B(A()):
+    b = 3
+
+#?
+B.a
+#?
+B().a
+#? int()
+B.b
+#? int()
+B().b
+
+
+# -----------------
+# With import
+# -----------------
+
+from import_tree.classes import Config2, BaseClass
+
+class Config(BaseClass):
+    """#884"""
+
+#? Config2()
+Config.mode
+
+#? int()
+Config.mode2
+
+
+
+# -----------------
+# default arguments
+# -----------------
+
+default = ''
+class DefaultArg():
+    default = 3
+    def x(self, arg=default) -> int:
+        #? str()
+        default
+        return arg
+    def y(self) -> str:
+        return default
+
+#? int()
+DefaultArg().x()
+#? str()
+DefaultArg().y()
+# -----------------
+# Error Recovery
+# -----------------
+
+from import_tree.pkg.base import MyBase
+
+class C1(MyBase):
+    def f3(self):
+        #! 13 ['def f1']
+        self.f1() . # hey'''
+        #? 13 MyBase.f1
+        self.f1() . # hey'''
+

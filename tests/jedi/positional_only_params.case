@@ -1,0 +1,13 @@
+def pair(a:str, /, beta:int=3) -> tuple[str, int]:
+    #? str()
+    a
+    #? int()
+    beta
+    return a, beta
+
+#? str()
+pair('', beta=1)[0]
+#? int()
+pair('')[1]
+#? ['beta=']
+pair('', bet

@@ -1,0 +1,53 @@
+from typing import Generator, Iterator
+
+def gen() -> Generator[tuple[int, str], None, float]:
+    yield 1, 'a'
+    return 1.0
+
+a, b = next(gen())
+#? int()
+a
+#? str()
+b
+#? []
+gen()[0].
+#? ['__call__']
+gen().close.__call__
+#? ['__call__']
+gen().send.__call__
+#? tuple()
+gen().send(None)
+
+def test_nested() -> Iterator[float]:
+    x = yield from gen()
+    #? float()
+    x
+    yield x
+
+class Get:
+    def __iter__(self) -> Iterator[str]:
+        yield 's'
+
+for elem in Get():
+    #? str()
+    elem
+
+#? str()
+next(iter(Get()))
+
+class Counter:
+    def __iter__(self) -> 'Counter': return self
+    def __next__(self) -> int: ...
+
+for count in Counter():
+    #? int()
+    count
+
+a, = (x for x in [1])
+#? int()
+a
+
+def annotation2() -> Iterator[float]:
+    yield 1
+#? float()
+next(annotation2())

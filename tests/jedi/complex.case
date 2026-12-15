@@ -1,0 +1,12 @@
+# Typed variadic arguments
+def args_returner(*args: int) -> tuple[int, ...]: return args
+
+#? tuple()
+args_returner(1)[:]
+#? int()
+args_returner(1)[:][0]
+
+def kwargs_returner(**kwargs: int) -> dict[str, int]: return kwargs
+
+#? int()
+kwargs_returner(a=1)['a']

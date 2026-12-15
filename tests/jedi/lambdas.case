@@ -1,0 +1,23 @@
+from typing import Callable
+
+a: Callable[[], int] = lambda: 3
+#? ['__closure__']
+a.__closure__
+#? int()
+a()
+
+swap: Callable[[int, str], tuple[str, int]] = lambda x,y: (y,x)
+result = swap(1, '')
+#? str()
+result[0]
+#? int()
+result[1]
+
+class Test:
+    def __init__(self, pred=lambda a,b:a):
+        self.a = 1
+        #? int()
+        self.a
+
+#? int()
+[a for a in [1,2] if (lambda: 3)][0]

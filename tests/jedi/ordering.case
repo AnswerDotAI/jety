@@ -1,0 +1,154 @@
+# -----------------
+# normal
+# -----------------
+a = ""
+a = 1
+
+#? int()
+a
+#? []
+a.append
+
+a = list
+
+b = 1; b = ""
+#? str()
+b
+
+a = 1
+temp = b;
+b = a
+a = temp
+#? int()
+b
+#? int()
+b
+#? str()
+a
+
+a = tuple
+if 1:
+    a = list
+
+#? ['append']
+a.append
+#? ['index']
+a.index
+
+# -----------------
+# tuples exchanges
+# -----------------
+a, b = 1, ""
+#? int()
+a
+#? str()
+b
+
+b, a = a, b
+#? int()
+b
+#? str()
+a
+
+b, a = a, b
+#? int()
+a
+#? str()
+b
+
+# -----------------
+# function
+# -----------------
+def a(a=3):
+    #? int()
+    a
+    #? []
+    a.func
+    return a
+
+
+a_param = 3
+def func(a_param):
+    # should not be int
+    #? []
+    a_param.
+
+from os import path
+
+
+# should not return a function, because `a` is a function above
+def f(b, a): return a
+#? []
+f(b=3).
+
+# -----------------
+# class
+# -----------------
+class A(object):
+    a = ""
+    a = 3
+    #? int()
+    a
+    a = list()
+    def __init__(self):
+        self.b = ""
+
+    def before(self):
+        self.b = 3
+        self.b = list
+
+        self.a = 1
+
+        #? ['after']
+        self.after
+
+        self.c = 3
+        #? int()
+        self.c
+
+    def after(self):
+        self.a = ''
+
+    c = set()
+
+#? list()
+A.a
+
+instance = A()
+#? ['after']
+instance.after
+#? []
+instance.upper
+#? []
+instance.append
+#? []
+instance.real
+
+
+# -----------------
+# imports
+# -----------------
+
+math = 3
+import math
+#? ['cosh']
+math.cosh
+#? []
+math.real
+
+math = 3
+#? int()
+math
+#? []
+math.cos
+
+# do the same for star imports
+cosh = 3
+from math import *
+# cosh doesn't work, but that's not a problem, star imports should be at the
+# start of EVERY script!
+cosh.real
+
+cosh = 3
+#? int()
+cosh

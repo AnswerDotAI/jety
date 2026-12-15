@@ -1,0 +1,39 @@
+# For assignment expressions / named expressions / walrus operators / whatever
+# they are called.
+
+b = (a:=1, a)
+
+#? int()
+b[0]
+#? int()
+b[1]
+
+def test_assignments():
+    match = ''
+    #? str()
+    match
+    #? 8 int()
+    if match := 1:
+        #? int()
+        match
+    #? int()
+    match
+
+def test_assignments2():
+    class Foo:
+        match = ''
+    #? str()
+    Foo.match
+
+    #?
+    y
+    #? 16 str()
+    if y := Foo.match:
+        #? str()
+        y
+    #? str()
+    y
+
+    #? 8 str()
+    if z := Foo.match:
+        pass

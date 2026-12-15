@@ -1,0 +1,84 @@
+class Test(object):
+    def __init__(self):
+        self.teststr = ""
+    """
+    # jedi issue #210
+    """
+    def test(self):
+        #? ['teststr']
+        self.teststr
+
+# -----------------
+# statement docstrings
+# -----------------
+d = ''
+""" bsdf """
+#? str()
+d.upper()
+# -----------------
+# Doctest completions
+# -----------------
+
+def doctest_with_gt():
+    """
+    x
+
+    >>> somewhere_in_docstring = 3
+    #? []
+    >>> import_issu
+    #? []
+    >>> somewhere_
+
+    blabla
+
+        >>> haha = 3
+        #? []
+        >>> hah
+        #? []
+        >>> doctest_with_sp
+    """
+
+def doctest_with_space():
+    """
+    x
+        #? []
+        import_issu
+    """
+
+def doctest_issue_github_1748():
+    """From GitHub #1748
+    #? 10 []
+    This. Al
+    """
+    pass
+
+
+def docstring_rst_identifiers():
+    """
+    #? 30 []
+    hello I'm here `import_iss` blabla
+
+    #? []
+    hello I'm here `import_iss
+
+    #? []
+    hello I'm here import_iss
+    #? []
+    hello I'm here ` import_iss
+
+    #? []
+    hello I'm here `str.upp
+    """
+
+
+def doctest_without_ending():
+    """
+    #? []
+    import_issu
+    ha
+
+        no_ending = False
+        #? []
+        import_issu
+        #? []
+        no_endin

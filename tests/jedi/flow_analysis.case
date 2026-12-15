@@ -1,0 +1,103 @@
+# -----------------
+# First a few name resolution things
+# -----------------
+
+x: int = ...
+if NOT_DEFINED:
+    x = ''
+#? 6 int()
+elif x:
+    pass
+else:
+    #? int()
+    x
+
+# %%
+x = 1
+try:
+    x = input()
+except ValueError:
+    #? int()
+    x
+    x = 1.0
+else:
+    #? str()
+    x
+    x = list
+finally:
+    #? float() list
+    x
+    x = tuple
+
+if enabled:
+    with open("") as reader:
+        #? ['flush']
+        reader.flu
+
+a = list
+if 2 == True:
+    a = set
+elif 1 == True:
+    a = 0
+
+#? int()
+a
+if 0:
+    a = ''
+else:
+    a = int
+
+#? int
+a
+
+# -----------------
+# Types in statically unreachable branches reduce to Never.
+# -----------------
+
+foobar = ''
+
+if 0:
+    within_flow = 1.0
+    #? Never
+    within_flow
+    #? Never
+    foobar
+    if 0:
+        nested = 1
+        #? Never
+        nested
+        #? Never
+        within_flow
+        #? Never
+        foobar
+    #? Never
+    nested
+
+# -----------------
+# True objects like modules
+# -----------------
+
+class X():
+    pass
+if X:
+    a = 1
+else:
+    a = ''
+#? int()
+a
+
+# -----------------
+# In combination with imports
+# -----------------
+
+from import_tree import flow_import
+
+if 1 == flow_import.env:
+    a = 1
+elif 2 == flow_import.env:
+    a = ''
+elif 3 == flow_import.env:
+    a = 1.0
+
+#? int() str()
+a

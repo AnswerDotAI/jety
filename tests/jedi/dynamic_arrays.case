@@ -1,0 +1,25 @@
+# Mutating an annotated container doesn't require guessing its element types
+# from the history of append, insert, extend, update or add calls.
+arr: list[float] = []
+arr.append(1.)
+arr.insert(0, 2.)
+arr.extend([3.])
+#? float()
+arr[0]
+for a in arr:
+    #? float()
+    a
+
+st: set[str] = set()
+st.add('s')
+st.update({'other'})
+for s in st:
+    #? str()
+    s
+
+d: dict[str, tuple[int, str]] = {}
+d['status'] = 200, 'OK'
+#? int()
+d['status'][0]
+#? str()
+d['status'][1]

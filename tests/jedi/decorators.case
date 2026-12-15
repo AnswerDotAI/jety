@@ -1,0 +1,32 @@
+from typing import TypeVar
+T = TypeVar("T")
+def preserve(f:T) -> T: return f
+
+@preserve
+def just_a_func():
+    return 1
+
+
+#? ['__closure__']
+just_a_func.__closure__
+
+
+class JustAClass:
+    @preserve
+    def a(self):
+        return 1
+
+#? ['__call__']
+JustAClass().a.__call__
+#? ['__call__']
+JustAClass.a.__call__
+# -----------------
+# On decorator completions
+# -----------------
+
+import abc
+#? ['abc']
+@abc
+
+#? ['abstractmethod']
+@abc.abstractmethod

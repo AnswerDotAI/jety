@@ -1,0 +1,45 @@
+class Base():
+    myfoobar = 3
+
+
+class X(Base):
+    def func(self, foo):
+        pass
+#? ['myfoobar']
+X.myfoo
+
+
+class Y(X):
+    def actual_function(self):
+        pass
+
+    #? []
+    def actual_function
+
+    #? ['__doc__']
+    __doc__
+    #? []
+    def __doc__
+
+    #? []
+    def __class__
+
+    #? []
+    def mro
+
+
+#? []
+myfoobar
+
+# -----------------
+# Inheritance
+# -----------------
+
+class Super():
+    enabled = True
+    if enabled:
+        yo_dude = 4
+
+class Sub(Super):
+    #? ['yo_dude']
+    Super.yo_dud

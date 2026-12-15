@@ -1,0 +1,6 @@
+def func(a, default_arg:int=2):
+    #? int()
+    default_arg
+def arg(*args):
+    #? tuple()
+    args

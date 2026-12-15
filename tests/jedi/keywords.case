@@ -1,0 +1,31 @@
+
+#? ['raise']
+raise
+
+#? ['continue']
+b; continue
+
+#? ['continue']
+b; continu
+
+#? ['pass']
+b; pass
+
+# -----------------
+# Keywords should not appear everywhere.
+# -----------------
+
+#? []
+with open() as f
+#? []
+def i
+#? []
+class i
+
+#? ['while']
+while
+#? ['continue']
+x; continue
+
+#? ['and']
+x and

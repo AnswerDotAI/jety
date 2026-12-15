@@ -1,0 +1,15 @@
+class Node:
+    value: int
+    children: list['Node']
+
+def parent(x:Node) -> Node:
+    return parent(x.children[0]) if x.children else x
+
+def child(n: Node):
+    n.children.append(n)
+    #? int()
+    n.children[0].value
+    #? ['children']
+    parent(n).children[0].chi
+    #? Node()
+    parent(n)

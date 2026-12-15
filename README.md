@@ -2,6 +2,74 @@
 
 Code completion and signature help for interactive Python, combining live object introspection with ty's static analysis.
 
+## Using Jety
+
+Pass your REPL's namespace to `Completer` once. Jety sees new bindings as each cell runs.
+
+```python
+from pathlib import Path
+from jety import Completer
+
+ns = {}
+c = Completer(ns)
+ns['p'] = Path('notes.txt')
+
+c.complete('p.read_t')           # Includes read_text
+c.complete('p.read_text().upp')  # Includes upper, without opening the file
+
+info = c.inspect("p.read_text('utf8', ")
+info.text                        # Signature and documentation
+info.signatures[0].parameters    # Full parameter labels
+info.active_parameter            # 1
+```
+
+Both methods take the current cell and an optional cursor position in Python characters (default: end of cell). `complete` returns a list of `Completion` objects. `inspect` returns an `Inspection` with readable help and a tuple of `Signature` objects.
+
+For a completion `m`, replace `code[m.start:m.end]` with `m.text`. Lower `rank` values come first: parameters, then names in the live namespace, then other matches. Type `__` to see dunder names. Live menu signatures omit annotations and show defaults as `=…` without calling their `repr`.
+
+Inside a call, `inspect` describes the callable. Elsewhere it describes the name at the cursor. Pass `detail_level=1` to request live source. An unknown name gives empty text and no signatures. Each signature has a `label`, `parameters` and `documentation`. The `active_signature` and `active_parameter` indices start at zero.
+
+For a bare name, Jety merges live matches with names defined in the current cell, keeping live details on duplicates. Typing `rang` after defining `range_local` can suggest both `range` and `range_local` before you run the cell. For attributes and signatures, Jety tries live lookup first. It asks ty about imports and unresolved expressions. Jety skips Python suggestions in comments and strings except for dictionary keys.
+
+Jety sends ty the cell with declarations for the live bindings it mentions. In the example, ty knows the return type of `Path.read_text`. Jety never calls the method. Introspection can run Python hooks such as `__dir__`.
+
+A live binding can take precedence over an assignment you haven't executed yet. Chained completions depend on ty knowing the return type. Jety passes on return annotations including strings, generics and unions. For a `Path | None` result, narrow it with `if p is not None:` to see the path's methods.
+
+## Async calls and server lifetime
+
+In an async application, use `await c.acomplete(code)` or `await c.ainspect(code)`. They take the same arguments and return the same objects as the synchronous methods. Namespace lookup runs on the caller's thread. Only the wait for ty yields the event loop.
+
+Fastcore's `WarmWorker` serializes static requests to one local `ty server`. It uses the current Python environment, restarts after a directory change and exits after 10 idle seconds. No notebook file or execution history is needed. Call `jety.shutdown()` to release it earlier.
+
+`Completer(ns, timeout=5)` allows five seconds per ty request by default. A stalled server is killed and reaped. The caller receives `TimeoutError` and the next query starts a fresh server.
+
+## Using the modules independently
+
+Use `jety.live` for runtime introspection without invoking ty. Its completions include dunder names and have no ranking applied.
+
+```python
+from jety import live
+
+ns = {'s': 'hello'}
+live.complete(ns, 's.up')
+live.lookup(ns, 's.upper')                       # Bound method
+live.compact_signature(str.split)
+live.inspect_name(ns, 's.upper')
+live.inspect_name(ns, *live.target("s.split(',', "))  # Selects the second parameter
+```
+
+Use `jety.ty.query` for static analysis without a live namespace. It returns the language server's result directly. The optional third argument is a Python character offset.
+
+```python
+from jety.ty import query
+
+query('completion', 'from pathlib import Pa')
+query('signatureHelp', "str.split('hello', ")
+query('hover', 'str.upper')
+```
+
+`jety.core` combines both approaches. Use `Completer` for ranked results and automatic fallback, or `declaration(name, obj)` to generate an individual type declaration for an analyzer.
+
 ## Development
 
 ```bash
@@ -28,3 +96,7 @@ ship-bump --part 0   # major
 ```bash
 ship-release
 ```
+
+## Acknowledgements
+
+Jety was inspired by [Jedi](https://github.com/davidhalter/jedi), by David Halter and contributors. Much of Jety’s test suite is adapted from Jedi’s [tests](https://github.com/davidhalter/jedi/tree/master/test).

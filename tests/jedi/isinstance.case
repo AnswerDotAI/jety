@@ -1,0 +1,103 @@
+i: int | str = ...
+if isinstance(i, str):
+    #? str()
+    i
+
+j: str | int | bytes = ...
+if isinstance(j, (str, int)):
+    #? str() int()
+    j
+
+k: str | int | bytes = ...
+while isinstance(k, (str, int)):
+    #? str() int()
+    k
+
+if not isinstance(k, (str, int)):
+    #? bytes()
+    k
+
+while not isinstance(k, (str, int)):
+    #? bytes()
+    k
+
+ass: int | str = ...
+assert isinstance(ass, int)
+#? int()
+ass
+
+ass: int | str = ...
+assert isinstance(ass, str)
+assert not isinstance(ass, int)
+
+if 2:
+    #? str()
+    ass
+
+# -----------------
+# invalid arguments
+# -----------------
+
+if isinstance(wrong, str()):
+    #?
+    wrong
+
+# -----------------
+# in functions
+# -----------------
+
+import datetime
+
+
+def fooooo(obj):
+    if isinstance(obj, datetime.datetime):
+        #? datetime.datetime()
+        obj
+
+
+def isinstance_func(arr):
+    for value in arr:
+        if isinstance(value, dict):
+            # Shouldn't fail, even with the dot.
+            #? 17 dict()
+            value.
+        elif isinstance(value, int):
+            x = value
+            #? int()
+            x
+
+# -----------------
+# Names with multiple indices.
+# -----------------
+
+class Test():
+    def __init__(self, testing):
+        if isinstance(testing, str):
+            self.testing = testing
+        else:
+            self.testing = 10
+
+    def boo(self):
+        if isinstance(self.testing, str):
+            #? str()
+            self.testing
+            #? Self
+            self
+
+# -----------------
+# Syntax
+# -----------------
+
+#? bool()
+isinstance(1, int)
+
+# -----------------
+# more complicated arguments
+# -----------------
+
+def ayyyyyye(obj):
+    if isinstance(obj.obj, str):
+        #? str()
+        obj.obj
+        #?
+        obj
