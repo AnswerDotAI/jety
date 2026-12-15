@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "jety"
+dynamic = ["version"]
+description = "Code completion and signature help for interactive Python, combining live object introspection with ty's static analysis."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+authors = [{name = "Jeremy Howard", email = "github@jhoward.fastmail.fm"}]
+classifiers = ["Programming Language :: Python :: 3", "Programming Language :: Python :: 3 :: Only"]
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["fastship"]
+
+[project.urls]
+Homepage = "https://github.com/AnswerDotAI/jety"
+Documentation = "https://AnswerDotAI.github.io/jety/"
+Repository = "https://github.com/AnswerDotAI/jety"
+Issues = "https://github.com/AnswerDotAI/jety/issues"
+
+[project.entry-points.fastship]
+jety = "jety._modidx:d"
+
+[tool.setuptools.dynamic]
+version = { attr = "jety.__version__" }
+
+[tool.setuptools.packages.find]
+include = ["jety"]
