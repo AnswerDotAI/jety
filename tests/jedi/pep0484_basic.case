@@ -195,7 +195,7 @@ def check_newstyle_unions(u1: int | str, u2: list[int] | list[str]):
 
 def use_type_with_annotation() -> type[int]: ...
 
-#? int
+#? type[int]
 use_type_with_annotation()
 
 def union_with_forward_references(x: int | "str", y: "int" | str, z: "int | str"):

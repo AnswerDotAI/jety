@@ -127,7 +127,7 @@ DC().name
 # -------------------------
 
 x: typing.Final[str] = 'a'
-#? 0 int()
+#? 0 Literal[1] (Final)
 y: typing.Final = 1
 #? str()
 x
@@ -140,7 +140,7 @@ def f(x: typing.Final[str]):
 
 class C:
     x: typing.Final[bytes] = b'a'
-    #? 4 str()
+    #? 4 Literal[""] (Final)
     y: typing.Final = ""
     #? bytes()
     x

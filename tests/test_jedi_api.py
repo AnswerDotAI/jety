@@ -12,19 +12,33 @@ def names(src): return {m.text.rstrip() for m in complete(src)}
 @pytest.mark.parametrize('src, expected', [
     ('if 1:\nisinstanc', 'isinstance'), ('if 1:\n pass\n', 'if elif'), ('import os; os.P_', 'P_NOWAIT'),
     ('if IndentationErr', 'IndentationError'), ('from typing import Generator\ndef abc() -> Generator[int, None, None]:\n    yield 1\nabc().', 'send'),
-    ('foo=3\nasync def x():\n    hey=3\n    h|o', 'hey'),
     ('with open("data") as foo: foo.|\na', 'closed'), ('with open("data") as f:\n    try:\n        f.', 'closed'),
-    ('ret|urn ImportErr', 'return'), ('def func(foo_value):\n str(foo_valu','foo_value'),
+    ('def func(foo_value):\n str(foo_valu','foo_value'),
     ('def func(foo_value):\n func(foo_valu','foo_value foo_value='),
     ('def func(arg: int): ...\nfunc(arg','arg='), ('str. ', 'strip'), ('object. |\n', 'mro'),
-    ('class X:\n    def __init__(self):\n       s|elf', 'self'),
     ('import datetime; datetime.timedelta', 'timedelta'), ("author='öä'; author", 'author'),
     ('import datetime; datetime.d|\n# multi-byte comment あいうえおä','date datetime'),
     ('class Person:\n    name = "é"\nPerson().name.', 'strip'),
     ('class Person:\n    name = "e"\nPerson().name.', 'strip'),
     ('"\\n  @"\ndef bla(): pass\nbla.__na', '__name__'),
-    ('f"""{\n   str.up|pe\n"""', 'upper'), ('str', 'str')])
+    ('str', 'str')])
 def test_source_completion(src,expected): assert set(expected.split()) <= names(src)
+
+@pytest.mark.parametrize('src, text, expected', [
+    ('ret|urn ImportErr', 'return', 'return ImportErr'),
+    ('f"""{\n   str.up|pe\n"""', 'upper', 'f"""{\n   str.upper\n"""'),
+    ('import js|on.tool', 'json', 'import json.tool'),
+    ('from os im|port path', 'import', 'from os import path'),
+    ('import js|zzz', 'json', 'import json'),
+    ('def f(key): pass\nf(ke|y=3)', 'key=', 'def f(key): pass\nf(key=3)'),
+    ('foo=3\nasync def x():\n    hey=3\n    h|o', 'hey', 'foo=3\nasync def x():\n    hey=3\n    hey'),
+    ('class X:\n    def __init__(self):\n       s|elf', 'self', 'class X:\n    def __init__(self):\n       self')])
+def test_midword_edits(src,text,expected):
+    m = next(m for m in complete(src) if m.text==text)
+    cell = src.replace('|', '')
+    assert cell[:m.start]+m.text+cell[m.end:] == expected
+
+def test_empty_init(): assert not complete('class X(object): pass\nX(')
 
 @pytest.mark.parametrize('src', [
     ' # Comment', 'max_attr_value = int(2) # Cast to int for spe', " # Foo|\n'asdf'", '...', 'import not_importable_file as x; x.',

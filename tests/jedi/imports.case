@@ -38,7 +38,7 @@ def scope_nested():
     #? str()
     import_tree.a
 
-    #? list
+    #? <class 'list'>
     import_tree.pkg.a
 
     #? ['sqrt']
@@ -53,7 +53,7 @@ def scope_nested():
     a = import_tree.pkg.mod1.
 
     import import_tree.random
-    #? set
+    #? <class 'set'>
     import_tree.random.a
 
 def scope_nested2():
@@ -114,21 +114,21 @@ def as_imports():
 
 def broken_import():
     import import_tree.mod1
-    #? import_tree.mod1
+    #? <module 'import_tree.mod1'>
     from import_tree.mod1
 
-    #? 25 import_tree.mod1
+    #? 25 <module 'import_tree.mod1'>
     import import_tree.mod1.
-    #? 25 import_tree.mod1
+    #? 25 <module 'import_tree.mod1'>
     import import_tree.mod1.foo.
-    #? 31 import_tree.mod1
+    #? 31 <module 'import_tree.mod1'>
     import json, import_tree.mod1.foo.
 
     # Cases with ;
     mod1 = 3
     #? 25 int()
     import import_tree; mod1.
-    #? 38 import_tree.mod1
+    #? 38 <module 'import_tree.mod1'>
     import_tree; import import_tree.mod1.
 
     #! ['module json']
@@ -145,8 +145,8 @@ def test_import_priorities():
     from import_tree import the_pkg, invisible_pkg
     #? int()
     invisible_pkg
-    #? invisible_pkg
-    the_pkg
+    #? float()
+    the_pkg.foo
     # Importing foo is still possible, even though inivisible_pkg got changed.
     #? float()
     from import_tree.invisible_pkg import foo
@@ -172,7 +172,7 @@ from os.path import (
     expanduser
 )
 
-#? os.path.expanduser
+#? ~def expanduser[
 expanduser
 
 from itertools import (tee,
@@ -215,7 +215,7 @@ cos
 # -----------------
 
 from import_tree.mod1 import c
-#? set
+#? <class 'set'>
 c
 
 from import_tree import recurse_class1

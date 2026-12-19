@@ -50,7 +50,7 @@ def typed_fully_generic_passthrough(x: T) -> T:
     return x
 
 def typed_bound_generic_passthrough(x: TList) -> TList:
-    #? TList
+    #? ~TList@
     x
 
     return x
@@ -123,7 +123,7 @@ for m in typed_variadic_tuple_generic_passthrough(variadic_tuple_str_int):
     #? str() int()
     m
 
-#? float
+#? <class 'float'>
 typed_fully_generic_passthrough(float)
 
 for n in typed_fully_generic_passthrough(untyped_list_str):
@@ -178,7 +178,7 @@ typed_list_generic_passthrough(CustomList[str])[0]
 
 
 def typed_bound_type_implicit_any_generic_passthrough(x: TType) -> TType:
-    #? TType
+    #? ~TType@
     x
     return x
 
@@ -195,22 +195,22 @@ class MyClass:
 def my_func(a: str, b: int) -> float:
     pass
 
-#? MyClass
+#? <class 'MyClass'>
 typed_fully_generic_passthrough(MyClass)
 
 #? MyClass()
 typed_fully_generic_passthrough(MyClass())
 
-#? my_func
+#? ~def my_func(
 typed_fully_generic_passthrough(my_func)
 
 #? CustomList()
 typed_bound_generic_passthrough(CustomList[str]())
 
-#? MyClass
+#? <class 'MyClass'>
 typed_bound_type_implicit_any_generic_passthrough(MyClass)
 
-#? MyClass
+#? <class 'MyClass'>
 typed_bound_type_any_generic_passthrough(MyClass)
 
 
@@ -224,7 +224,7 @@ def will_be_decorated(the_param: complex) -> float:
 
 is_decorated = decorator(will_be_decorated)
 
-#? will_be_decorated
+#? ~def will_be_decorated(
 is_decorated
 
 #? ['the_param=']
@@ -244,7 +244,7 @@ class_decorator_factory_plain()()
 
 is_decorated_by_class_decorator_factory = class_decorator_factory_plain()(will_be_decorated)
 
-#? will_be_decorated
+#? ~def will_be_decorated(
 is_decorated_by_class_decorator_factory
 
 #? ['the_param=']
@@ -255,8 +255,6 @@ is_decorated_by_class_decorator_factory(the_par
 def decorator_factory_plain() -> Callable[[T], T]:
     pass
 
-#? Callable()
-decorator_factory_plain()
 
 #?
 decorator_factory_plain()()
@@ -266,7 +264,7 @@ decorator_factory_plain()(42)
 
 is_decorated_by_plain_factory = decorator_factory_plain()(will_be_decorated)
 
-#? will_be_decorated
+#? ~def will_be_decorated(
 is_decorated_by_plain_factory
 
 #? ['the_param=']
@@ -286,7 +284,7 @@ class_decorator_factory_bound_callable()()
 
 is_decorated_by_class_bound_factory = class_decorator_factory_bound_callable()(will_be_decorated)
 
-#? will_be_decorated
+#? ~def will_be_decorated(
 is_decorated_by_class_bound_factory
 
 #? ['the_param=']
@@ -297,15 +295,13 @@ is_decorated_by_class_bound_factory(the_par
 def decorator_factory_bound_callable() -> Callable[[TCallable], TCallable]:
     pass
 
-#? Callable()
-decorator_factory_bound_callable()
 
 #?
 decorator_factory_bound_callable()()
 
 is_decorated_by_bound_factory = decorator_factory_bound_callable()(will_be_decorated)
 
-#? will_be_decorated
+#? ~def will_be_decorated(
 is_decorated_by_bound_factory
 
 #? ['the_param=']

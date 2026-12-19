@@ -6,13 +6,13 @@ Use `complete` for candidates and `inspect_name` for a known name. For calls, `i
 import ast, builtins, inspect, keyword, tokenize
 from collections.abc import Iterator, Mapping, Sequence
 from functools import partialmethod
-from types import ModuleType
+from types import MemberDescriptorType, ModuleType
 
 from fastcore.utils import *
-from fastcore.docments import docstring, format_params
+from fastcore.docments import docments, docstring, format_params
 
-__all__ = ['Completion', 'Signature', 'Inspection', 'lookup', 'compact_signature', 'word_start', 'CompletionContext',
-           'candidates', 'complete', 'target', 'inspect_name']
+__all__ = ['Completion', 'Parameter', 'Signature', 'Inspection', 'lookup', 'compact_signature', 'word_start', 'code_tokens',
+           'shadowed', 'CompletionContext', 'candidates', 'complete', 'target', 'inspect_name']
 
 class Completion(BasicRepr):
     "Replace code[start:end] with text. Lower ranks come first."
@@ -21,16 +21,23 @@ class Completion(BasicRepr):
 Completions = list[Completion]
 ArgKeys = list[str|None]
 
+class Parameter(BasicRepr):
+    "A parameter's label in the signature and its documentation."
+    def __init__(self, label:str, documentation:str=''): store_attr()
+
 class Signature(BasicRepr):
-    "A call signature, parameter labels and documentation."
-    def __init__(self, label:str, parameters:tuple[str,...], documentation:str=''): store_attr()
+    "A call signature, its parameters and documentation."
+    def __init__(self, label:str, parameters:tuple[Parameter,...], documentation:str=''): store_attr()
 
 class Inspection(BasicRepr):
-    "Readable help and any call signatures. Indices are zero-based. An unmatched keyword has no active parameter."
+    "Readable help and any call signatures. Indices are zero-based. An unmatched argument has no active parameter."
     def __init__(self, text:str='', signatures:tuple[Signature,...]=(), active_parameter:int|None=0, active_signature:int=0):
-        if not text and signatures:
+        if signatures:
             s = signatures[active_signature]
-            text = f'{s.label}\n{s.documentation}'.rstrip()
+            if active_parameter is not None and active_parameter>=len(s.parameters): active_parameter = None
+            if not text:
+                notes = [f'{p.label}: {p.documentation}' for p in s.parameters if p.documentation and p.documentation not in s.documentation]
+                text = '\n'.join(filter(None, (s.label, s.documentation.rstrip(), *notes)))
         store_attr()
 
 def _tokens(src:str, in_call=False) -> list[str] | None:
@@ -49,14 +56,19 @@ def _tokens(src:str, in_call=False) -> list[str] | None:
     return ts
 
 def _name(ts:list[str]) -> str:
-    "Trailing dotted name. A call result such as f().x is not a reference to x."
-    if ts and ts[-1] in (']',')') and '[' in ts: return ''.join(ts)
-    if not ts or not ts[-1].isidentifier(): return ''
-    i = len(ts)-1
-    while i and ts[i-1] == '.':
-        if i<2 or not ts[i-2].isidentifier(): return ''
-        i -= 2
-    return ''.join(ts[i:])
+    "Trailing receiver, including dotted attributes and bracketed indices."
+    depth = 0
+    for i in reversed(range(len(ts))):
+        t = ts[i]
+        if t in (']', ')'): depth += 1
+        elif depth:
+            if t in ('[', '('): depth -= 1
+            if not depth and t=='(' and (not i or (ts[i-1] not in (')',']') and (not ts[i-1].isidentifier() or keyword.iskeyword(ts[i-1])))):
+                return ''.join(ts[i:])
+        elif t=='.': continue
+        elif not t.isidentifier() or (keyword.iskeyword(t) and i < len(ts)-1): break
+        elif not i or ts[i-1]!='.': return ''.join(ts[i:])
+    return ''
 
 def _groups(ts:list[str]):
     "Enclosing brackets, innermost first. Only calls have argument keys."
@@ -84,31 +96,31 @@ def _attr(obj, key:str):
     cls = type(obj)
     if is_namedtuple(cls) and key in cls._fields: return tuple.__getitem__(obj, cls._fields.index(key))
     v = inspect.getattr_static(obj, key, _missing)
+    if isinstance(v, MemberDescriptorType) and not isinstance(obj, type):
+        try: return v.__get__(obj, cls)
+        except AttributeError: return _missing
     if isinstance(v, (FunctionType, MethodDescriptorType, classmethod, staticmethod, partialmethod)): return getattr(obj, key)
     return v
 
-def _indexed(ns:dict, node:ast.expr, default):
-    "Follow literal indices on builtins only. Never invoke a user-defined __getitem__."
-    if isinstance(node, ast.Name): return lookup(ns, node.id, default)
-    if not isinstance(node, ast.Subscript) or not isinstance(node.slice, ast.Constant): return default
-    obj = _indexed(ns, node.value, _missing)
-    if type(obj) not in (list,tuple,dict): return default
+def _resolve(ns:dict, node:ast.expr):
+    if isinstance(node, ast.Name): return lookup(ns, node.id, _missing)
+    if not isinstance(node, (ast.Attribute, ast.Subscript)): return _missing
+    obj = _resolve(ns, node.value)
+    if obj is _missing or isinstance(obj,property): return _missing
+    if isinstance(node, ast.Attribute): return _attr(obj, node.attr)
+    if type(obj) not in (list,tuple,dict) or not isinstance(node.slice,ast.Constant): return _missing
     try: return obj[node.slice.value]
-    except (LookupError, TypeError): return default
+    except (LookupError, TypeError): return _missing
 
 def lookup(ns:dict, name:str, default=None):
     """Look up a dotted name or literal builtin index in `ns` or the builtins. Return `default` on a miss.
 
     Methods bind to their receiver. Properties are returned as descriptors, never invoked."""
-    if '[' in name:
-        try: node = ast.parse(name, mode='eval').body
-        except SyntaxError: return default
-        return _indexed(ns, node, default)
-    base,*path = name.split('.')
-    obj = ns.get(base, vars(builtins).get(base, _missing))
-    for k in path:
-        if obj is _missing or isinstance(obj, property): return default
-        obj = _attr(obj, k)
+    if not name: return default
+    if name.isidentifier(): return ns.get(name, vars(builtins).get(name, default))
+    try: node = ast.parse(name, mode='eval').body
+    except SyntaxError: return default
+    obj = _resolve(ns, node)
     return default if obj is _missing else obj
 
 def _signature(obj) -> inspect.Signature | None:
@@ -132,34 +144,118 @@ def word_start(src:str) -> int:
     "Start offset of the word being completed, given the text up to the cursor."
     return re.search(r'\w*\Z', src).start()
 
+def _word_end(code:str, pos:int) -> int:
+    "Exclusive end of the identifier at the cursor."
+    return pos + len(re.match(r'\w*', code[pos:])[0])
+
+def code_tokens(code:str) -> Iterator[tokenize.TokenInfo]:
+    "Names, operators and statement boundaries before an incomplete string or tokenization error."
+    try:
+        for t in tokenize.generate_tokens(io.StringIO(code).readline):
+            if t.type==tokenize.ERRORTOKEN and t.string in ("'", '"'): break
+            if t.type in (tokenize.NAME, tokenize.OP, tokenize.NEWLINE): yield t
+    except (tokenize.TokenError, IndentationError): pass
+
+_bind_end = {'for':('in', ':', ';', '\n'), 'import':(';', '\n'), 'as':(',', ':', ';', '\n')}
+_block_kws = {'if', 'elif', 'else', 'while', 'for', 'try', 'except', 'finally', 'with', 'def', 'class', 'match', 'case', 'async'}
+
+def _in_span(ts:list[str], i:int, ends:tuple[str,...], target:str, param_depth:int=None) -> bool:
+    depth = 0
+    for j in range(i, len(ts)):
+        s = ts[j]
+        if depth==0 and s in ends: return False
+        if s in ('(', '[', '{'): depth += 1
+        elif s in (')', ']', '}'):
+            depth -= 1
+            if depth<0: return False
+        elif s==target and ts[j-1]!='.':
+            if param_depth is None: return True
+            if (param_depth and j==i) or (depth==param_depth and ts[j-1] in ('(', 'lambda', ',', '*', '**')): return True
+    return False
+
+def _is_block_colon(ts:list[str], j:int) -> bool:
+    depth = 0
+    for k in range(j-1, -1, -1):
+        s = ts[k]
+        if s in (')', ']', '}'): depth += 1
+        elif s in ('(', '[', '{'): depth = max(0, depth-1)
+        elif depth==0 and s in ('\n', ';', ':'): return ts[k+1] in _block_kws
+    return ts[0] in _block_kws
+
+def _in_lhs(ts:list[str], i:int, target:str) -> bool:
+    depth,seen = 0,False
+    for j in range(i-1, -1, -1):
+        s = ts[j]
+        if s in (')', ']', '}'): depth += 1
+        elif s in ('(', '[', '{'): depth = max(0, depth-1)
+        elif depth==0 and s in ('\n', ';', '='): return seen
+        elif depth==0 and s==':': return seen and _is_block_colon(ts, j)
+        elif s==target and (not j or ts[j-1]!='.') and ts[j+1] not in ('.', '[', '('): seen = True
+    return seen
+
+def _kw_binds(ts:list[str], i:int, target:str) -> bool:
+    s = ts[i]
+    if s in _bind_end: return _in_span(ts, i+1, _bind_end[s], target)
+    if s=='def': return _in_span(ts, i+1, (':', '\n'), target, 1)
+    if s=='lambda': return _in_span(ts, i+1, (':', '\n'), target, 0)
+    if s=='class': return ts[i+1:i+2]==[target]
+    return s==':=' and i>0 and ts[i-1]==target and (i<2 or ts[i-2]!='.')
+
+def shadowed(code:str, name:str) -> bool:
+    "Does the cell potentially bind this receiver's root? Leave scope resolution to the analyzer."
+    root = re.match(r'\w+', name.lstrip('('))
+    if not root or root[0] not in code: return False
+    target = root[0]
+    ts = ['\n' if t.type==tokenize.NEWLINE else t.string for t in code_tokens(code)]
+    depth = 0
+    for i,s in enumerate(ts):
+        if s in ('(', '[', '{'): depth += 1
+        elif s in (')', ']', '}'): depth = max(0, depth-1)
+        elif depth==0 and s=='=' and _in_lhs(ts, i, target): return True
+        elif depth==0 and s==':' and i and ts[i-1]==target and (i<2 or ts[i-2] in ('\n', ';', ':', 'case')): return True
+        elif _kw_binds(ts, i, target): return True
+    return False
+
 _key_pat = re.compile(r"""(?i)\[\s*(?:(br|rb|b|r)?('{3}|"{3}|['"])([^'"\n]*)|(-?\d+(?:\.\d*)?))?\Z""")
 
 class CompletionContext(BasicRepr):
     "The kind of completion and replacement span at the cursor."
     def __init__(self, code:str, cursor_pos:int=None):
-        src = code[:cursor_pos]
-        self.end = len(src)
+        self.code = code
+        self.src = src = code[:cursor_pos]
+        pos = len(src)
         self.start = word_start(src)
         self.part = src[self.start:]
         m = _key_pat.search(src)
+        self.end = _word_end(code,pos) if self.part or m else pos
+        if m and not m[2]: self.end = pos+len(re.match(r'\d*',code[pos:])[0])
+        self.tail = code[self.end:]
+        self.params_only = False
         ts = _tokens(src[:m.start() if m else self.start])
         if ts is None or ts[:1]==['%']: self.kind = 'skip'
-        elif m:
-            self.kind,self.name = 'key',_name(ts)
-            prefix,self.quote,text,number = m.groups('')
-            self.binary = 'b' in prefix.lower()
-            self.part = text or number
-            self.start = self.end-len(self.part)
-            self.end += len(re.match(r'\w*' if self.quote else r'\d*',code[self.end:])[0])
-            self.close = '' if code.startswith(self.quote,self.end) else self.quote
+        elif m: self._key(ts, m)
         elif ts and ts[0] in ('from','import'): self.kind = 'import'
         elif ts and ts[-1] in ('def','class','as'): self.kind = 'binding'
         elif ts and ts[-1]=='.': self.kind,self.name = 'attr',_name(ts[:-1])
-        else:
-            groups = _groups(ts) if ts and ts[-1] in ('(', ',') else ()
-            op,self.name,self.keys = first(groups) or ('', '', [])
-            if op=='def': self.kind = 'binding'
-            else: self.kind = 'name' if not ts or self.part or self.keys else 'skip'
+        else: self._name_context(ts)
+
+    def _key(self, ts, m):
+        self.kind,self.name = 'key',_name(ts)
+        prefix,self.quote,text,number = m.groups('')
+        self.binary = 'b' in prefix.lower()
+        self.part = text or number
+        self.start = len(self.src)-len(self.part)
+        self.close = '' if self.tail.startswith(self.quote) else self.quote
+
+    def _name_context(self, ts):
+        groups = _groups(ts) if ts and ts[-1] in ('(', ',') else ()
+        op,self.name,self.keys = first(groups) or ('', '', [])
+        if op=='def': self.kind = 'binding'
+        else: self.kind = 'name' if not ts or self.part or self.keys else 'skip'
+        if not self.keys: return
+        keyword_arg = self.tail.startswith('=') and not self.tail.startswith('==')
+        self.params_only = not self.part or keyword_arg
+        if keyword_arg: self.end += 1
 
     def item(self, text:str, kind:str, signature:str='') -> Completion:
         "Make a completion replacing the same prefix for either provider."
@@ -181,8 +277,7 @@ class CompletionContext(BasicRepr):
             if text.startswith(self.part): out.append(self.item(text+self.close, 'value'))
         return out
 
-    def _params(self, ns:dict) -> list[Completion]:
-        if not self.keys or not (sig := _signature(lookup(ns, self.name))): return []
+    def _params(self, sig:inspect.Signature) -> list[Completion]:
         used = self.keys[:-1].count(None)
         out = []
         for i,p in enumerate(sig.parameters.values()):
@@ -195,25 +290,25 @@ class CompletionContext(BasicRepr):
             v = get(k)
             yield self.item(k, 'keyword' if keyword.iskeyword(k) else _kind(v), compact_signature(v))
 
-    def candidates(self, ns:dict) -> tuple[Completions,bool]:
+    def candidates(self, ns:dict, *, check_shadow:bool=True) -> tuple[Completions,bool]:
         "Return live candidates and whether to also query a static analyzer."
         if self.kind=='skip': return [],False
         if self.kind in ('import','binding'): return [],True
+        obj = _missing if (check_shadow and shadowed(self.code,self.name)) else lookup(ns, self.name, _missing)
         if self.kind=='key':
-            obj = lookup(ns,self.name,_missing)
             if obj is _missing: return [],bool(self.name and self.quote and not self.binary)
             return self._keys(obj),False
         if self.kind=='attr':
-            obj = lookup(ns, self.name, _missing)
             if obj is _missing or isinstance(obj, property): return [],True
             names = dir(obj)
             if isinstance(obj,type): names = set(names).union(dir(type(obj)))
             items = list(self._names(names, partial(_attr, obj)))
             return items,not items
-        items = self._params(ns)
-        if self.part or not self.keys:
-            names = ns.keys() | vars(builtins).keys() | set(keyword.kwlist)
-            items.extend(self._names(names, partial(lookup, ns)))
+        sig = _signature(obj) if self.keys else None
+        items = self._params(sig) if sig else []
+        if self.params_only: return items,sig is None
+        names = ns.keys() | vars(builtins).keys() | set(keyword.kwlist)
+        items.extend(self._names(names, partial(lookup, ns)))
         return items,True
 
 def candidates(ns:dict, src:str) -> tuple[Completions,bool]:
@@ -222,12 +317,12 @@ def candidates(ns:dict, src:str) -> tuple[Completions,bool]:
 
 def complete(ns:dict, code:str, cursor_pos:int=None) -> list[Completion]:
     "Return unranked live matches. The cursor defaults to the end of the cell."
-    return CompletionContext(code, cursor_pos).candidates(ns)[0]
+    return CompletionContext(code, cursor_pos).candidates(ns, check_shadow=False)[0]
 
 def target(code:str, cursor_pos:int=None) -> tuple[str,ArgKeys]:
     "Return the enclosing callable or name at the cursor and its argument keywords (None for positional arguments)."
     pos = ifnone(cursor_pos, len(code))
-    ts = _tokens(code[:pos]+re.match(r'\w*',code[pos:])[0], in_call=True)
+    ts = _tokens(code[:_word_end(code, pos)], in_call=True)
     if ts is None: return '',[]
     for _,name,keys in _groups(ts):
         if keys: return name,keys
@@ -262,5 +357,7 @@ def inspect_name(
     parts = format_params(ps)
     label = name+'('+', '.join(s for s,_ in parts)+')'
     if sig.return_annotation is not sig.empty: label += ' -> '+inspect.formatannotation(sig.return_annotation)
-    params = tuple(s for s,p in parts if p is not None)
+    try: notes = docments(obj.func if isinstance(obj,partial) else obj, returns=False)
+    except (OSError, TypeError): notes = {}
+    params = tuple(Parameter(s, notes.get(p.name) or '') for s,p in parts if p is not None)
     return Inspection(text, (Signature(label, params, doc),), idx)

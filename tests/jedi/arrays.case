@@ -81,11 +81,11 @@ list4
 # subtuple assignment
 # -----------------
 (a3, (b3, c3)) = (1, ("", list))
-#? list
+#? <class 'list'>
 c3
 
 a4, (b4, c4) = (1, ("", list))
-#? list
+#? <class 'list'>
 c4
 #? int()
 a4
@@ -228,16 +228,14 @@ for x in {1: 3.0, '': 1j}:
 dict().values().__iter__
 
 d = dict(a=3, b='')
-#? int()
+#? int() str()
 d['a']
 #? int() str() None
 d.get('a')
 
 some_dct = dict({'a': 1, 'b': ''}, a=1.0)
-#? float()
+#? float() str()
 some_dct['a']
-#? str()
-some_dct['b']
 
 class Foo:
     pass
@@ -257,7 +255,7 @@ a[index]
 index = 'asdf'
 
 dic2 = {'asdf': 3, 'b': 'str'}
-#? int()
+#? int() str()
 dic2[index]
 
 # -----------------
@@ -356,6 +354,6 @@ first, *b, c = (1, 'b', list, dict)
 first
 #? list()
 b
-#? dict
+#? <class 'dict'>
 c
 

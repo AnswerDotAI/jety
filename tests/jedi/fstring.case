@@ -22,7 +22,7 @@ F"{Excepti
 # %%
 class Foo:
     bar = 1
-#? 8 Foo
+#? 8 <class 'Foo'>
 Fr'a{Foo.bar'
 # %%
 #? str()

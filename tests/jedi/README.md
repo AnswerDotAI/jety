@@ -7,7 +7,8 @@ The integration tests pass each `.case` file to Jety as an unexecuted cell, with
 Each `#?` comment describes the following line. A leading integer is the zero-based cursor column, otherwise the cursor is at the end of the line.
 
 - `#? ['append']`: exact set of suggested names, ignoring order and trailing insertion spaces. `#? []` means no suggestions.
-- `#? str()`: look for the expected type in the first line of inspection text. For a complete expression at the end of a line, inspect a temporary binding to its result. For example, inspecting `a+b` directly would describe only `b`. Multiple expected alternatives must all be visible. These checks probe public behaviour, not exact Jedi identities.
+- `#? str()` or `#? int() str()`: check exactly the outer instance types, ignoring generic arguments. A literal counts as its type. For a complete expression at the end of a line, inspect a temporary binding to its result. For example, inspecting `a+b` directly would describe only `b`.
+- `#? <class 'int'>` or `#? type[int]`: match the entire first line of inspection text. Use a leading `~` for a prefix such as `#? ~def join(` when the rest of the signature doesn't matter.
 - Bare `#?`: expect no inspection label, not an empty completion menu.
 
 The static cases focus on Python annotations, literal expressions, standard library stubs and names visible in the cell. Use annotations rather than legacy `# type:` comments or docstrings. Don't require inference from callers, mutations or unannotated function bodies.
