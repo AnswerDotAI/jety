@@ -79,8 +79,7 @@ ship-test
 
 ## Versioning
 
-Version lives in `jety/__init__.py` as `__version__`.
-Bump it with:
+Bump `project.version` in `pyproject.toml` with:
 
 ```bash
 ship-bump --part 2   # patch
