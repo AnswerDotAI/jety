@@ -29,8 +29,8 @@ def test_assignments2():
     y
     #? 16 str()
     if y := Foo.match:
-        #? str()
-        y
+        #? ['upper']
+        y.upp
     #? str()
     y
 

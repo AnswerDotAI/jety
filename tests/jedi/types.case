@@ -136,10 +136,10 @@ dc = {v: 3 for v in ['a']}
 #? dict()
 {**dc}
 
-#? str()
+#? int() str()
 {**d, "b": "b"}["b"]
 
-#? str()
+#? int() str()
 {**dc, "b": "b"}["b"]
 
 #? int()

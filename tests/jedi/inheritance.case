@@ -10,7 +10,7 @@ class Super(object):
 
 
 class Sub(Super):
-    #? 13 Sub.attribute
+    #? 13 ~def attribute(
     def attribute(self):
         pass
 

@@ -1,11 +1,11 @@
 # -----------------
 # cursor position
 # -----------------
-#? 0 int
+#? 0 int: type
 int()
-#? 3 int
+#? 3 int: type
 int()
-#? 4 str
+#? 4 ~int(
 int(str)
 
 
@@ -88,7 +88,7 @@ for a4, (b4, c4) in (1,("", list)), (1,("", list)):
     a4
     #? str()
     b4
-    #? list
+    #? <class 'list'>
     c4
 
 ints: list[int | str] = []
@@ -373,7 +373,7 @@ with Foo() as f3:
 #! 14 ['with Foo() as f3: f3']
 with Foo() as f3:
     f3
-#? 6 Foo
+#? 6 ~class Foo(
 with Foo() as f3:
     f3
 

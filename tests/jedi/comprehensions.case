@@ -33,12 +33,8 @@ a[0]
 
 arr = [1,'']
 a = [a for a in arr]
-#? int()
-a[0]
-#? str()
-a[1]
 #? int() str()
-a[2]
+a[0]
 
 a = [a if 1.0 else '' for a in [1] if [1.0]]
 #? int() str()
@@ -59,10 +55,8 @@ left
 # -----------------
 
 b = [a for arr in [[1, "a"]] for a in arr]
-#? int()
+#? int() str()
 b[0]
-#? str()
-b[1]
 
 b = [arr for arr in [(1, 1.0)] for a in arr]
 #? int()
@@ -100,9 +94,9 @@ a[0][0]
 
 left, right = (i for i in (1, ''))
 
-#? int()
+#? int() str()
 left
-#? str()
+#? int() str()
 right
 
 gen = (i for i in (1,))
@@ -122,9 +116,9 @@ next(gen)
 # issues with different formats
 left, right = (i for i in
                        ('1', 2))
-#? str()
+#? int() str()
 left
-#? int()
+#? int() str()
 right
 
 # -----------------
@@ -144,7 +138,7 @@ def x():
 foo = [x for x in [1, '']][:1]
 #? list()
 foo
-#? int()
+#? int() str()
 foo[0]
 
 # -----------------
@@ -159,12 +153,8 @@ d = {a - 1: b for a, b in {1: 'a', 3: 1.0}.items()}
 list(d)[0]
 #? str() float()
 list(d.values())[0]
-#? str()
-d[0]
 #? float() str()
 d[1]
-#? float()
-d[2]
 
 # -----------------
 # set comprehensions

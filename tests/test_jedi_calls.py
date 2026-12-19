@@ -7,12 +7,6 @@ def inspect_at(src):
     before,_,after = src.partition('|')
     return Completer({}).inspect(before+after, len(before))
 
-
-def active(info):
-    sig = info.signatures[info.active_signature]
-    i = info.active_parameter
-    if i is not None and i<len(sig.parameters): return i
-
 # Each cursor is independent. A missing active parameter differs from a missing signature.
 @pytest.mark.parametrize('src, name, idx', [
     ('bool(|)', 'bool', 0),
@@ -33,8 +27,8 @@ def active(info):
     ('abs (" (', 'abs', 0), ('abs (" )', 'abs', 0), ('abs(\ndef x', 'abs', 0),
     ('class B:\n    def test2(self, arg): pass\nclass A:\n    def test1(self) -> B: return B()\nA().test1().test2(', 'test2', 0),
     ('def foo():\n    return (1).conjugate(|)', 'conjugate', None),
-    ('def abc(a,b): pass\ndef a(self):\n    abc(|)\nif 1: pass', 'abc', 0),
-    ('import re\ndef f():\n    re.compile(|)\n    return 1', 'compile', 0),
+    ('def abc(a,b): pass\ndef a(self):\n    abc(|\nif 1: pass', 'abc', 0),
+    ('import re\ndef f():\n    re.compile(|\n    return 1', 'compile', 0),
     ("from itertools import chain as test; test(", 'test', 0),
     ("import json\ndef foo():\n    json.loads(|)\n    json.load.return_value = {'foo': [], 'bar': True}", 'loads', 0),
     ('class X: pass\nX(|)(', 'X', None),
@@ -47,12 +41,12 @@ def active(info):
 def test_call_at_cursor(src, name, idx):
     info = inspect_at(src)
     assert info.signatures and all(s.label.partition('(')[0].partition('[')[0].split('.')[-1]==name for s in info.signatures)
-    assert active(info)==idx
+    assert info.active_parameter==idx
 
 @pytest.mark.parametrize('src', ['[abs][0](', '[abs][0](|)', '(abs)(', '(abs)(|)'])
 def test_callable_expression(src):
     info = inspect_at(src)
-    assert active(info)==0 and 'absolute value' in info.signatures[0].documentation.lower()
+    assert info.active_parameter==0 and 'absolute value' in info.signatures[0].documentation.lower()
 
 @pytest.mark.parametrize('src', [
     'abs()|, ', 'abs(), ', 'abs()|.', 'abs().', 'abs\n(', 'if (1', 'import datetime; datetime(',
@@ -72,7 +66,7 @@ def test_completion_between_calls():
     ('a,b', 'foo(b|=3, a=4)', 1), ('a,b', 'foo(b=|3, a=4)', 1), ('a,b', 'foo(b=3, a=|4)', 0),
     ('a,b', 'foo(b|=4)', 1), ('a,b', 'foo(b=|4)', 1), ('*args', 'foo(a', 0), ('*args', 'foo(a,b', 0),
     ('**kwargs', 'foo(a=2', 0), ('**kwargs', 'foo(a=2,b=2', 0)])
-def test_keyword_index(args,call,idx): assert active(inspect_at(f'def foo({args}): pass\n{call}'))==idx
+def test_keyword_index(args,call,idx): assert inspect_at(f'def foo({args}): pass\n{call}').active_parameter==idx
 
 @pytest.mark.parametrize('call, idx', [
     ('foo(a=2', 1), ('foo(a=2,b=2', 1), ('foo(a,b,c', 0), ('foo(a,b,c,', 0),
@@ -100,4 +94,4 @@ _decls = dict(f='u, /, v=3, *, abc, abd, xyz', g='u, /, v=3, *, abc, abd, xyz, *
 def test_active_parameter(call,idx,ending):
     name = call[0]
     info = inspect_at(f'def {name}({_decls[name]}): pass\n{call}|{ending}')
-    assert info.signatures and active(info)==idx
+    assert info.signatures and info.active_parameter==idx

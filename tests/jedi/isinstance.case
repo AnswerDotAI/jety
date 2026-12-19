@@ -51,20 +51,20 @@ import datetime
 
 def fooooo(obj):
     if isinstance(obj, datetime.datetime):
-        #? datetime.datetime()
-        obj
+        #? ['timetz']
+        obj.timetz
 
 
 def isinstance_func(arr):
     for value in arr:
         if isinstance(value, dict):
             # Shouldn't fail, even with the dot.
-            #? 17 dict()
-            value.
+            #? ['setdefault']
+            value.setd
         elif isinstance(value, int):
             x = value
-            #? int()
-            x
+            #? ['bit_length']
+            x.bit_l
 
 # -----------------
 # Names with multiple indices.
@@ -79,10 +79,10 @@ class Test():
 
     def boo(self):
         if isinstance(self.testing, str):
-            #? str()
-            self.testing
-            #? Self
-            self
+            #? ['upper']
+            self.testing.upp
+            #? ['testing']
+            self.tes
 
 # -----------------
 # Syntax
@@ -97,7 +97,7 @@ isinstance(1, int)
 
 def ayyyyyye(obj):
     if isinstance(obj.obj, str):
-        #? str()
-        obj.obj
+        #? ['upper']
+        obj.obj.upp
         #?
         obj

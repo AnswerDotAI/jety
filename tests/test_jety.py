@@ -1,8 +1,8 @@
-import asyncio
+import asyncio, pytest, sys
 from functools import partial
 from pathlib import Path
 
-from jety import Completer
+from jety import Completer, analysis_source, live, shutdown, ty
 
 
 def _apply(c, code, text):
@@ -25,28 +25,54 @@ def test_live():
     c = Completer(ns)
     assert c.complete('rang')[0].text == 'range_ex'
     ns['row'] = Table()
+    ns.update(paths=[Path('.')], rows={'first':ns['row']})
+    ns['row'].sub = ns['paths'][0]
     assert _apply(c, 'print(row.tot|)', 'total') == 'print(row.total)'
     assert _apply(c, 'row.vi|', 'virtual') == 'row.virtual'
+    assert _apply(c, 'print(row); row.vi|', 'virtual') == 'print(row); row.virtual'
+    assert _apply(c, 'return (row).vi|', 'virtual') == 'return (row).virtual'
+    assert _apply(c, '# row = 0\nrow.vi|', 'virtual') == '# row = 0\nrow.virtual'
+    assert _apply(c, 'y = paths[0].read_t|', 'read_text') == 'y = paths[0].read_text'
+    assert _apply(c, "f(rows['first'].sub.read_t|)", 'read_text') == "f(rows['first'].sub.read_text)"
+    assert c.inspect("f(rows['first'].sub.read_text(").text.startswith("rows['first'].sub.read_text(")
+    assert not c.complete('unknown(paths[0]).read_t')
     assert _apply(c, "row['am|']", 'amount') == "row['amount']"
     assert _apply(c, 'opts[|', "'color'") == "opts['color'"
     assert _apply(c, "opts['co|']", 'color') == "opts['color']"
 
+    class Slotted:
+        __slots__ = ('path', 'unset')
+        def __getattr__(self, key): raise AssertionError('slot lookup ran __getattr__')
+    s = Slotted()
+    s.path = Path('.')
+    ns['slotted'] = s
+    assert _apply(c, 'slotted.path.read_t|', 'read_text') == 'slotted.path.read_text'
+    assert c.inspect('slotted.path').text.startswith(f'slotted.path: {type(s.path).__name__}')
+    assert not c.inspect('slotted.unset').text
+
 
 def test_call():
-    def plot(data, x, y, *, label=None, color=None):
+    def plot(
+        data, # Points to draw
+        x, y, *, label=None,
+        color=None, # Line colour
+    ):
         "Draw a plot."
     c = Completer(dict(draw=partial(plot, [1, 2]), color='red'))
-    params = [m.text for m in c.complete('draw(1, color="blue", ') if m.type=='param']
+    params = [m.text for m in c.complete('draw(1, color="blue", ')]
     assert set(params) == {'y=', 'label='}
     code = 'draw((1, 2), max(1, 3), color=color)'
     info = c.inspect(code, len(code)-1)
     assert info.active_parameter == 3
-    assert info.signatures[0].parameters[3].startswith('color')
+    p = info.signatures[0].parameters[3]
+    assert p.label=='color=None' and p.documentation=='Line colour'
+    assert 'Line colour' in info.text and 'Points to draw' not in info.text
     assert info.text.startswith('draw(')
     assert 'Draw a plot.' in info.text
     c = Completer(dict(plot=plot))
     assert 'Draw a plot.' in c.inspect('plot', 2).text
     assert 'def plot(' in c.inspect('plot', detail_level=1).text
+    assert {m.text for m in c.complete('plot(')} == {'data=', 'x=', 'y=', 'label=', 'color='}
 
 
 def test_signature_display():
@@ -71,13 +97,78 @@ def test_static_fallback():
     assert _apply(c, 'from datetime import timedel|', 'timedelta') == 'from datetime import timedelta'
     assert _apply(c, 'p.read_text().up|', 'upper') == 'p.read_text().upper'
     assert _apply(c, "f('🍎', root().read_text().up|)", 'upper') == "f('🍎', root().read_text().upper)"
-    definition = "def draw(label: str, n: int) -> int: 'Draw a plot.'; return n\n"
+    definition = r'''def draw(label: str, n: int) -> int:
+    """Draw a plot.
+
+    Args:
+        n: Number of rows.
+    """
+    return n'''
+    definition += '\n'
     assert c.complete(definition+'draw(la')[0].text == 'label='
+    assert {m.text for m in c.complete(definition+'draw(')} == {'label=', 'n='}
     info = c.inspect(definition+"draw('a', ")
     assert info.active_parameter == 1 and info.signatures[0].label.endswith(' -> int')
     assert 'Draw a plot.' in info.text
+    assert info.signatures[0].parameters[1].documentation=='Number of rows.'
     assert 'draw' in c.inspect(definition+'draw').text
     assert not c.inspect('no_such_name_xyz').text
+
+
+@pytest.mark.parametrize('src', [
+    'def f(p: Path):\n    p.', "p = Path('.')\np.", "a, (b, p) = 1, (2, Path('.'))\np.",
+    "for p in [Path('.')]:\n    p.", 'from pathlib import Path as p\np.',
+    "from __future__ import annotations\np = Path('.')\np."])
+def test_rebinding(src):
+    c = Completer(dict(Path=Path, p='old'))
+    names = {m.text for m in c.complete(src)}
+    assert 'read_text' in names and 'upper' not in names
+    assert 'target' in c.inspect(src+'replace(').signatures[0].label
+
+
+def test_redefined_callable():
+    def draw(old): "Live definition."
+    c = Completer(dict(draw=draw))
+    cell = 'def draw(new: int): "Local definition."\n'
+    for code, arg, desc in [('', 'old', 'Live'), (cell, 'new', 'Local'), ('', 'old', 'Live')]:
+        src = code+'draw('
+        assert [m.text for m in c.complete(src)] == [arg+'=']
+        info = c.inspect(src)
+        assert info.signatures[0].parameters[0].label.startswith(arg)
+        assert desc+' definition.' in info.text
+
+
+def test_cell_bindings():
+    c = Completer(dict(Path=Path, p='old', cast=Path('.'), path='old'))
+    code = "path = Path('.')\npath"
+    assert 'Path' in c.inspect(code,len(code)-2).text == c.inspect(code).text
+    assert 'Path' in c.inspect("path = Path('.')", 2).text
+    assert c.complete('def f(p: Path): pass\np.upp')[0].text=='upper'
+    assert c.complete('a = p\ncast.read_text().upp')[0].text=='upper'
+    src = "[p.read_t| for p in [Path('.')]]"
+    assert _apply(c, src, 'read_text') == src.replace('read_t|', 'read_text')
+    assert not c.complete(src.replace('read_t|', 'upp'), src.index('read_t|')+3)
+    comp = "[p.replace( for p in [Path('.')]]"
+    assert 'target' in c.inspect(comp, comp.index('(')+1).signatures[0].label
+    assert _apply(c, "if [1, 2][0:1]: p = Path('.'); p.read_t|", 'read_text') == "if [1, 2][0:1]: p = Path('.'); p.read_text"
+
+    cd = Completer(dict(d={'alpha': 1}))
+    assert _apply(cd, "if d:\n    d['al|", "alpha'") == "if d:\n    d['alpha'"
+    for src in ("if p:\n    p", "f(p=1)", "{p: 1}", "a = x[p:]", "if (p, 1) in items: x = 1",
+        "for i in p:\n    p", "for i in items:\n    p[i] = 1"):
+        assert not live.shadowed(src, 'p')
+
+
+def test_analysis_source():
+    code = 'from __future__ import annotations\n# torch\n"pd"\np.read_t'
+    source,pos = analysis_source(dict(p=Path('.'), torch=3, pd=4), code, len(code))
+    assert source.startswith('from __future__ import annotations\n')
+    assert 'torch =' not in source and 'pd =' not in source
+    assert source[:pos].endswith('p.read_t')
+    semi = 'from __future__ import annotations; p.read_t'
+    source,pos = analysis_source(dict(p=Path('.')), semi, len(semi))
+    assert source.startswith('from __future__ import annotations;') and source[pos-len('p.read_t'):pos]=='p.read_t'
+    assert '\np.read_t' in source
 
 
 def test_merged_names():
@@ -102,6 +193,13 @@ def test_annotations():
         assert _apply(c, expr+'.read_te|', 'read_text') == expr+'.read_text'
     assert c.inspect("Path('.').read_text(").signatures[0].label.startswith('read_text(')
 
+    ns = dict(paths=[], by_name={}, __annotations__=dict(paths=list[Path], by_name=dict[str, Path]))
+    c = Completer(ns)
+    assert c.complete('for p in paths:\n    p.read_t')[0].text=='read_text'
+    assert c.complete("by_name['a'].read_t")[0].text=='read_text'
+    ns['paths'] = 'oops'
+    assert c.complete('p = paths\np.upp')[0].text=='upper'
+
 
 def test_concurrent_queries():
     async def run():
@@ -116,3 +214,26 @@ def test_concurrent_queries():
         assert info.text == c.inspect(code).text
         assert edits(names) == edits(c.complete('import math\nma'))
     asyncio.run(run())
+
+
+def test_ty_fallback():
+    with pytest.raises(TimeoutError): ty.query('hover', 'x', 1, timeout=0)
+    c = Completer(dict(range_ex=1), timeout=0)
+    assert c.complete('rang')[0].text == 'range_ex'
+    assert asyncio.run(c.acomplete('rang'))[0].text == 'range_ex'
+    assert 'dict' in c.inspect('dict(').text
+    assert not c.inspect('no_such_name_xyz').text
+
+
+def test_without_ty(monkeypatch):
+    shutdown()
+    monkeypatch.setitem(sys.modules, 'ty', None)
+    assert not ty.available()
+    ns = dict(p=Path('not-read'))
+    c = Completer(ns)
+    assert _apply(c, "p = Path('sub')\np.read_t|", 'read_text') == "p = Path('sub')\np.read_text"
+    assert 'read_text' in [m.text for m in live.complete(ns, "p = Path('sub')\np.read_t")]
+    assert c.complete('from pathlib import Pa') == []
+    assert asyncio.run(c.acomplete('p.read_text().upp')) == []
+    assert not c.inspect('def f(): pass\nf(').text
+    shutdown()

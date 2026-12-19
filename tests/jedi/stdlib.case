@@ -30,28 +30,28 @@ tuple().__itemsize__
 # -----------------
 # type() calls with one parameter
 # -----------------
-#? int
+#? <class 'int'>
 type(1)
-#? int
+#? type[int]
 type(int())
-#? type
+#? <class 'type'>
 type(int)
-#? type
+#? <class 'type'>
 type(type)
-#? list
+#? ~type[list[
 type([])
 
-#? GeneratorType
+#? ~<class 'GeneratorType[
 type(x for x in [])
-#? FunctionType
+#? <class 'FunctionType'>
 type(lambda: x)
 
 import math
 import os
-#? ModuleType
+#? <class 'ModuleType'>
 type(math)
 class X(): pass
-#? type
+#? <class 'type'>
 type(X)
 
 # -----------------
@@ -62,7 +62,7 @@ X = type('X', (object,), dict(a=1))
 
 #?
 X.a
-#? X
+#? <class 'X'>
 X
 
 if os.path.isfile():
@@ -120,13 +120,13 @@ weakref.ref(obj)()
 
 import sqlite3
 con = sqlite3.connect(':memory:')
-#? sqlite3.Connection()
+#? Connection()
 con
-#? sqlite3.Cursor()
+#? Cursor()
 con.cursor()
 
 with sqlite3.connect(':memory:') as c:
-    #? sqlite3.Connection()
+    #? Connection()
     c
 
 # -----------------
@@ -170,7 +170,7 @@ class A(object):
 class B(object):
     def shout(self): pass
 cls = random.choice([A, B])
-#? A B
+#? <class 'A'> | <class 'B'>
 cls
 #? []
 cls().s

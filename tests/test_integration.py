@@ -50,23 +50,23 @@ def _inference(shell, source, pos, line, want):
             before = source[:pos-len(line)] + f'{indent}__result = {expr}\n{indent}__result'
             source,pos = before+source[pos:],len(before)
     label = shell.inspect(source, pos).text.partition('\n')[0]
-    if not want:
-        if label: pytest.fail(f'{line!r}: expected no inferred type, got {label!r}', pytrace=False)
+    if want.startswith('~'):
+        assert label.startswith(want[1:]), (line, label)
         return
-    expected = {n.removesuffix('()').split('.')[-1] for n in want.split()}
+    if '()' not in want:
+        assert label==want, (line, label)
+        return
     types = re.sub(r'\bLiteral\[([^\]]+)\]', _literal_types, label).replace('LiteralString', 'str')
-    types = re.sub(r'\btype\[(\w+)', r'\1[', types)
     while re.search(r'\[[^\[\]]*\]', types): types = re.sub(r'\[[^\[\]]*\]', '', types)
-    actual = set(re.findall(r'\w+', types))
-    if ' -> ' in label: actual.add('Callable')
-    if not expected<=actual: pytest.fail(f'{line!r}: expected {want}, got {label!r}', pytrace=False)
+    expected = {n.removesuffix('()') for n in want.split()}
+    actual = {n.removesuffix('*') for n in types.split(' | ')}
+    if expected!=actual: pytest.fail(f'{line!r}: expected {want}, got {label!r}', pytrace=False)
 
 
 def _literal_types(match):
     "Literal[1, 'two'] is evidence for both int and str."
-    try: values = ast.literal_eval(f'[{match[1]}]')
-    except (SyntaxError, ValueError): return match[0]
-    return ' '.join(type(v).__name__ for v in values)
+    values = ast.literal_eval(f'[{match[1]}]')
+    return ' | '.join(type(v).__name__ for v in values)
 
 
 @pytest.mark.parametrize('module,source,pos,line,want', list(cases()))

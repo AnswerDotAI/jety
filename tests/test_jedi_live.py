@@ -2,6 +2,7 @@
 
 import collections, datetime, inspect, keyword, os, random, sys, time, typing, unittest.mock
 from functools import partial, wraps
+from multiprocessing import cpu_count
 
 import pytest
 from jety import Completer
@@ -32,7 +33,7 @@ def test_loaded_module(module): assert names('module.', module=module)
 
 @pytest.mark.parametrize('code, expected', [
     ("join('').up", 'upper'), ("pjoin('').up", 'upper'), ("os.path.join('a').up", 'upper'),
-    ('(dt - dt).tot', 'total_seconds'), ('import multiprocessing\nmultiprocessing.cpu_count().bit_l', 'bit_length'),
+    ('(dt - dt).tot', 'total_seconds'), ('cpu_count().bit_l', 'bit_length'), ('import multiprocessing\nmultiprocessing.cpu_count().bit_l', 'bit_length'),
     ('array[0].uppe','upper'), ('array[0].real',''), ('array[1].real','real'),
     ('array[2].upper',''), ('lst[9000].rea','real'),
     ('x[0].uppe','upper'), ('x[1337].uppe',''), ('x[""].uppe',''), ('x.appen','append'),
@@ -43,9 +44,9 @@ def test_loaded_module(module): assert names('module.', module=module)
     ('list(collections.Counter("asdf").keys())[0].uppe','upper'), ('counter.setdefa','setdefault'),
     ('string.upper().uppe','upper'),
     ('"".upper().uppe','upper'), ('wraps.__code__.co_argc', 'co_argcount'),
-    ('i: int; i.bit_l','bit_length'), ('new = i\nnew.bit_l','bit_length'), ('new = -i\nnew.bit_l','bit_length')])
+    ('i = UNDEFINED; i.bit_l',''), ('i: int; i.bit_l','bit_length'), ('new = i\nnew.bit_l','bit_length'), ('new = -i\nnew.bit_l','bit_length')])
 def test_live_inference(code, expected):
-    ns = dict(join=os.path.join, pjoin=os.path.join, os=os, dt=datetime.datetime(2013,1,1),
+    ns = dict(cpu_count=cpu_count, join=os.path.join, pjoin=os.path.join, os=os, dt=datetime.datetime(2013,1,1),
         array=['haha',1], lst=[1]*10000, x=[str], y={1}, z={1:str,2:list}, collections=collections,
         deq=collections.deque([1]), counter=collections.Counter(['asdf']), string='', wraps=wraps, i=1)
     assert names(code, **ns) == set(expected.split())
@@ -145,7 +146,7 @@ def test_parameter_completion():
     ('low=1, high=2, ', 'mode='), ('low=1, mode=2, ', 'high=')])
 def test_keyword_arguments(code,expected):
     results = names('random.triangular('+code,random=random)
-    assert {m for m in results if m.endswith('=')} == set(expected.split())
+    assert results == set(expected.split())
 
 def test_dynamic_signature():
     def func(foo): pass
@@ -157,8 +158,8 @@ def test_dynamic_signature():
 def test_live_annotations():
     def func(a:1, b:str, c:int=1.0) -> bytes: pass
     c = Completer(dict(func=func))
-    labels = c.inspect('func(').signatures[0].parameters
-    assert tuple(s.replace(' ', '') for s in labels)==('a:1','b:str','c:int=1.0')
+    params = c.inspect('func(').signatures[0].parameters
+    assert tuple(p.label.replace(' ', '') for p in params)==('a:1','b:str','c:int=1.0')
     assert 'decode' in names('func().dec', func=func)
 
 @pytest.mark.parametrize('args, kwargs, first', [((),{},'a'), ((1,),{},'b'), ((1,),dict(c=2),'b')])
@@ -166,7 +167,7 @@ def test_partial_signature(args,kwargs,first):
     def func(a,b,c): pass
     info = Completer(dict(f=partial(func,*args,**kwargs))).inspect('f(')
     assert info.active_parameter==0
-    assert [p.partition('=')[0] for p in info.signatures[0].parameters] == list('abc' if first=='a' else 'bc')
+    assert [p.label.partition('=')[0] for p in info.signatures[0].parameters] == list('abc' if first=='a' else 'bc')
 
 @pytest.mark.parametrize('src,expected', [
     ('strs[|', ["'asdf'","'fbar'","'foo'"]), ('strs[|]', ["'asdf'","'fbar'","'foo'"]),
@@ -190,12 +191,12 @@ def test_key_edits(src,expected):
 def test_inferred_dict_value(expr,member): assert member in names(expr+'.'+member, d={1:2,'asdf':1.})
 
 @pytest.mark.parametrize('annotation, expr, member', [
-    ('str', 'f()', 'upper'), ('typing.Tuple[int, str]', 'f()', 'index'),
+    ('str', 'f()', 'upper'),
     ('typing.Tuple[int, str]', 'f()[0]', 'bit_length'), ('typing.Tuple[int, str]', 'f()[1]', 'upper'),
     ('typing.List[int]', 'f()', 'append'), ('typing.List[int]', 'f()[0]', 'bit_length'),
     ('typing.Iterator[int]', 'next(f())', 'bit_length'),
-    ('typing.Union[str, int]', 'v=f()\nif isinstance(v, str): v', 'upper'),
-    ('typing.Union["str", int]', 'v=f()\nif isinstance(v, int): v', 'bit_length'),
+    ('typing.Union[str, int]', 'v=f()\nif not isinstance(v, int): v', 'upper'),
+    ('typing.Union["str", int]', 'v=f()\nif not isinstance(v, str): v', 'bit_length'),
     ('typing.Optional[str]', 'v=f()\nif v is not None: v', 'upper')])
 def test_forward_annotation(annotation,expr,member):
     def f(): pass

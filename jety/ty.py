@@ -10,23 +10,32 @@ from time import monotonic
 
 from fastcore.utils import *
 
-__all__ = ['query', 'submit', 'shutdown']
+__all__ = ['available', 'query', 'submit', 'shutdown']
 
 LspResult = dict | list | None
+
+def available() -> bool:
+    "Return whether the optional `ty` package and binary are available."
+    try:
+        from ty import find_ty_bin
+        find_ty_bin()
+        return True
+    except (ImportError, FileNotFoundError): return False
 
 class _Ty:
     def __init__(self, root:Path):
         from ty import find_ty_bin
         store_attr(seq=0)
-        self.proc = subprocess.Popen([find_ty_bin(), 'server'], cwd=root, env=dict(os.environ, VIRTUAL_ENV=sys.prefix),
+        self.proc = subprocess.Popen([find_ty_bin(), 'server'], cwd=root,
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
 
     def initialize(self):
         root = self.root.as_uri()
         self.uri = root+'/__jety__.py'
         caps = dict(general=dict(positionEncodings=['utf-32']))
+        opts = dict(completions=dict(autoImport=False), configuration=dict(environment=dict(python=sys.executable)))
         self.ask('initialize', processId=None, rootUri=root, capabilities=caps,
-            workspaceFolders=[dict(uri=root, name='jety')], initializationOptions=dict(completions=dict(autoImport=False)))
+            workspaceFolders=[dict(uri=root, name='jety')], initializationOptions=opts)
         self.send(method='initialized', params={})
         doc = dict(uri=self.uri, languageId='python', version=1, text='')
         self.send(method='textDocument/didOpen', params=dict(textDocument=doc))

@@ -5,7 +5,7 @@ from jety import Completer
 
 def signatures(src): return Completer({}).inspect(src).signatures
 
-def param_names(sig): return [p.partition(':')[0].partition('=')[0].strip() for p in sig.parameters]
+def param_names(sig): return [p.label.partition(':')[0].partition('=')[0].strip() for p in sig.parameters]
 
 @pytest.mark.parametrize('src, wanted', [
     ('int(', [('x',), ('x','base')]), ('pow(', [('base','exp'),('base','exp','mod')]),
@@ -75,7 +75,7 @@ instance=Klass()
 """
     for sigs in (signatures(src+call), Completer(ns).inspect(call).signatures):
         sig, = sigs
-        assert [p.replace(' ','').replace('"',"'") for p in sig.parameters] == ["arg='bla'",'arg1=1']
+        assert [p.label.replace(' ','').replace('"',"'") for p in sig.parameters] == ["arg='bla'",'arg1=1']
 
 def test_partial_binding():
     from functools import partial, partialmethod
@@ -98,7 +98,7 @@ def test_public_signature():
     def opaque(*args, **kwargs): return f(*args, **kwargs)
     c = Completer(dict(wrapper=wrapper, opaque=opaque))
     sig, = c.inspect('wrapper(').signatures
-    assert [p.replace(' ','') for p in sig.parameters]==['x:int','y:float']
+    assert [p.label.replace(' ','') for p in sig.parameters]==['x:int','y:float']
     assert param_names(c.inspect('opaque(').signatures[0])==['*args','**kwargs']
 
 _fields = """    name: str
@@ -162,7 +162,7 @@ def with_overload(x:int, y:int) -> float: ...
 def with_overload(x:str, y:list[int]) -> float: ...
 def with_overload(x,y): ...
 with_overload(""")
-    assert {tuple(p.replace(' ','') for p in s.parameters) for s in result} == {('x:int','y:int'),('x:str','y:list[int]')}
+    assert {tuple(p.label.replace(' ','') for p in s.parameters) for s in result} == {('x:int','y:int'),('x:str','y:list[int]')}
     assert all(s.label.endswith(' -> float') for s in result)
 
 def test_enum_member():

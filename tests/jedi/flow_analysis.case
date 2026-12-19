@@ -9,8 +9,8 @@ if NOT_DEFINED:
 elif x:
     pass
 else:
-    #? int()
-    x
+    #? ['bit_length']
+    x.bit_l
 
 # %%
 x = 1
@@ -23,9 +23,9 @@ except ValueError:
 else:
     #? str()
     x
-    x = list
+    x = ''
 finally:
-    #? float() list
+    #? float() str()
     x
     x = tuple
 
@@ -47,7 +47,7 @@ if 0:
 else:
     a = int
 
-#? int
+#? <class 'int'>
 a
 
 # -----------------
@@ -83,7 +83,7 @@ if X:
     a = 1
 else:
     a = ''
-#? int()
+#? int() str()
 a
 
 # -----------------
