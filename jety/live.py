@@ -108,8 +108,13 @@ def _resolve(ns:dict, node:ast.expr):
     obj = _resolve(ns, node.value)
     if obj is _missing or isinstance(obj,property): return _missing
     if isinstance(node, ast.Attribute): return _attr(obj, node.attr)
-    if type(obj) not in (list,tuple,dict) or not isinstance(node.slice,ast.Constant): return _missing
-    try: return obj[node.slice.value]
+    if type(obj) not in (list,tuple,dict): return _missing
+    match node.slice:
+        case ast.Constant(key): pass
+        case ast.UnaryOp(ast.USub(), ast.Constant(n)) if type(n) is int: key = -n
+        case ast.UnaryOp(ast.UAdd(), ast.Constant(n)) if type(n) is int: key = n
+        case _: return _missing
+    try: return obj[key]
     except (LookupError, TypeError): return _missing
 
 def lookup(ns:dict, name:str, default=None):
@@ -263,7 +268,11 @@ class CompletionContext(BasicRepr):
 
     def _keys(self, obj) -> list[Completion]:
         if isinstance(obj, Mapping): keys = obj
-        elif not isinstance(obj, type) and callable(fn := _attr(obj, '_ipython_key_completions_')): keys = fn()
+        elif callable(fn := _attr(obj, '_ipython_key_completions_')):
+            if isinstance(obj, type) and not inspect.ismethod(fn): return []
+            keys = fn()
+        elif (pd := sys.modules.get('pandas')) and isinstance(obj, pd.DataFrame): keys = obj.columns
+        elif (np := sys.modules.get('numpy')) and isinstance(obj, (np.ndarray, np.void)): keys = obj.dtype.names or ()
         else: return []
         out = []
         for k in keys:
