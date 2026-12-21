@@ -178,26 +178,6 @@ def _in_span(ts:list[str], i:int, ends:tuple[str,...], target:str, param_depth:i
             if (param_depth and j==i) or (depth==param_depth and ts[j-1] in ('(', 'lambda', ',', '*', '**')): return True
     return False
 
-def _is_block_colon(ts:list[str], j:int) -> bool:
-    depth = 0
-    for k in range(j-1, -1, -1):
-        s = ts[k]
-        if s in (')', ']', '}'): depth += 1
-        elif s in ('(', '[', '{'): depth = max(0, depth-1)
-        elif depth==0 and s in ('\n', ';', ':'): return ts[k+1] in _block_kws
-    return ts[0] in _block_kws
-
-def _in_lhs(ts:list[str], i:int, target:str) -> bool:
-    depth,seen = 0,False
-    for j in range(i-1, -1, -1):
-        s = ts[j]
-        if s in (')', ']', '}'): depth += 1
-        elif s in ('(', '[', '{'): depth = max(0, depth-1)
-        elif depth==0 and s in ('\n', ';', '='): return seen
-        elif depth==0 and s==':': return seen and _is_block_colon(ts, j)
-        elif s==target and (not j or ts[j-1]!='.') and ts[j+1] not in ('.', '[', '('): seen = True
-    return seen
-
 def _kw_binds(ts:list[str], i:int, target:str) -> bool:
     s = ts[i]
     if s in _bind_end: return _in_span(ts, i+1, _bind_end[s], target)
@@ -212,13 +192,18 @@ def shadowed(code:str, name:str) -> bool:
     if not root or root[0] not in code: return False
     target = root[0]
     ts = ['\n' if t.type==tokenize.NEWLINE else t.string for t in code_tokens(code)]
-    depth = 0
+    depth,start = 0,0
+    seen = annotation = False
     for i,s in enumerate(ts):
         if s in ('(', '[', '{'): depth += 1
         elif s in (')', ']', '}'): depth = max(0, depth-1)
-        elif depth==0 and s=='=' and _in_lhs(ts, i, target): return True
-        elif depth==0 and s==':' and i and ts[i-1]==target and (i<2 or ts[i-2] in ('\n', ';', ':', 'case')): return True
+        elif not depth and s in ('\n', ';', '=', ':'):
+            if s=='=' and seen: return True
+            if s==':' and i and ts[i-1]==target and (i==start+1 or ts[i-2]=='case'): return True
+            annotation = s==':' and ts[start] not in _block_kws
+            start,seen = i+1,False
         elif _kw_binds(ts, i, target): return True
+        elif not annotation and s==target and (not i or ts[i-1]!='.') and i+1<len(ts) and ts[i+1] not in ('.','[','('): seen = True
     return False
 
 _key_pat = re.compile(r"""(?i)\[\s*(?:(br|rb|b|r)?('{3}|"{3}|['"])([^'"\n]*)|(-?\d+(?:\.\d*)?))?\Z""")
@@ -233,7 +218,6 @@ class CompletionContext(BasicRepr):
         self.part = src[self.start:]
         m = _key_pat.search(src)
         self.end = _word_end(code,pos) if self.part or m else pos
-        if m and not m[2]: self.end = pos+len(re.match(r'\d*',code[pos:])[0])
         self.tail = code[self.end:]
         self.params_only = False
         ts = _tokens(src[:m.start() if m else self.start])
@@ -247,9 +231,16 @@ class CompletionContext(BasicRepr):
     def _key(self, ts, m):
         self.kind,self.name = 'key',_name(ts)
         prefix,self.quote,text,number = m.groups('')
-        self.binary = 'b' in prefix.lower()
+        self.binary,self.raw = 'b' in prefix.lower(),'r' in prefix.lower()
         self.part = text or number
         self.start = len(self.src)-len(self.part)
+        # Replace the whole literal, including decimal points and spaces past the cursor.
+        begin = self.start-len(self.quote)
+        if self.code.startswith('-', begin): begin += 1
+        try: tok = next(tokenize.generate_tokens(io.StringIO(self.code[begin:]).readline))
+        except tokenize.TokenError: tok = None
+        if tok and tok.type in (tokenize.STRING, tokenize.NUMBER): self.end = begin+len(tok.string)-len(self.quote)
+        self.tail = self.code[self.end:]
         self.close = '' if self.tail.startswith(self.quote) else self.quote
 
     def _name_context(self, ts):
@@ -266,6 +257,20 @@ class CompletionContext(BasicRepr):
         "Make a completion replacing the same prefix for either provider."
         return Completion(text, self.start, self.end, kind, signature)
 
+    def _literal(self, k):
+        if not self.quote:
+            if type(k) in (str, bytes, int, float, bool, type(None)): return repr(k)
+            return
+        if type(k) is not (bytes if self.binary else str): return
+        if self.raw:
+            if self.binary and not k.isascii(): return
+            s = k.decode() if self.binary else k
+            if self.quote in s or s.endswith('\\') or '\n' in s or '\r' in s: return
+            return s
+        text = repr(k).removeprefix('b')
+        q = self.quote[0]
+        return text[1:-1] if text[0]==q else text[1:-1].replace(q, '\\'+q)
+
     def _keys(self, obj) -> list[Completion]:
         if isinstance(obj, Mapping): keys = obj
         elif callable(fn := _attr(obj, '_ipython_key_completions_')):
@@ -274,25 +279,13 @@ class CompletionContext(BasicRepr):
         elif (pd := sys.modules.get('pandas')) and isinstance(obj, pd.DataFrame): keys = obj.columns
         elif (np := sys.modules.get('numpy')) and isinstance(obj, (np.ndarray, np.void)): keys = obj.dtype.names or ()
         else: return []
-        out = []
-        for k in keys:
-            if type(k) not in (str, bytes, int, float, bool, type(None)): continue
-            text = repr(k)
-            if self.quote:
-                if type(k) is not (bytes if self.binary else str): continue
-                text = text.removeprefix('b')
-                quote = self.quote[0]
-                text = text[1:-1] if text[0]==quote else text[1:-1].replace(quote, '\\'+quote)
-            if text.startswith(self.part): out.append(self.item(text+self.close, 'value'))
-        return out
+        return [self.item(s+self.close, 'value') for s in map(self._literal, keys) if s is not None and s.startswith(self.part)]
 
     def _params(self, sig:inspect.Signature) -> list[Completion]:
         used = self.keys[:-1].count(None)
-        out = []
-        for i,p in enumerate(sig.parameters.values()):
-            if p.name in self.keys or not p.name.startswith(self.part): continue
-            if p.kind==p.KEYWORD_ONLY or (p.kind==p.POSITIONAL_OR_KEYWORD and i>=used): out.append(self.item(p.name+'=', 'param'))
-        return out
+        def eligible(i,p): return p.kind==p.KEYWORD_ONLY or (p.kind==p.POSITIONAL_OR_KEYWORD and i>=used)
+        return [self.item(p.name+'=', 'param') for i,p in enumerate(sig.parameters.values())
+                if eligible(i,p) and p.name not in self.keys and p.name.startswith(self.part)]
 
     def _names(self, names, get) -> Iterator[Completion]:
         for k in sorted(k for k in names if isinstance(k,str) and k.startswith(self.part)):

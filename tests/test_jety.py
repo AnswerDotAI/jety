@@ -39,6 +39,10 @@ def test_live():
     assert _apply(c, "row['am|']", 'amount') == "row['amount']"
     assert _apply(c, 'opts[|', "'color'") == "opts['color'"
     assert _apply(c, "opts['co|']", 'color') == "opts['color']"
+    ns['opts'] = {1.5:0, 'red wine':1, r'C:\work':2}
+    assert _apply(c, 'opts[1|.2]', '1.5') == 'opts[1.5]'
+    assert _apply(c, "opts['re|d wine']", "red wine") == "opts['red wine']"
+    assert _apply(c, r"opts[r'C:|']", r'C:\work') == r"opts[r'C:\work']"
 
     class Slotted:
         __slots__ = ('path', 'unset')
@@ -160,9 +164,10 @@ def test_cell_bindings():
 
 
 def test_analysis_source():
-    code = 'from __future__ import annotations\n# torch\n"pd"\np.read_t'
+    header = '"a\u2028b"\nfrom __future__ import annotations\n'
+    code = header + '# torch\n"pd"\np.read_t'
     source,pos = analysis_source(dict(p=Path('.'), torch=3, pd=4), code, len(code))
-    assert source.startswith('from __future__ import annotations\n')
+    assert source.startswith(header)
     assert 'torch =' not in source and 'pd =' not in source
     assert source[:pos].endswith('p.read_t')
     semi = 'from __future__ import annotations; p.read_t'
