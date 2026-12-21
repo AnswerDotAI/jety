@@ -144,12 +144,16 @@ _strs = ("'asdf'", "'fbar'", "'foo'")
     ('mixed[|',[r"'a\\sdf'",'1','1.1','None',"b'foo'"]), ('mixed[1|',['','.1']), ('mixed[Non|',['e']),
     ('casted["f|',['3"','bar"','oo"']), ('casted["f|"',['3','bar','oo']), ('casted["f3|',['"']), ('casted["f3|"',['']),
     ('casted_mod["f|',['3"','bar"','oo"','ull"','uuu"']), ('keywords["|',['a"']), ('keywords[Non|',['e']),
-    ('keywords[Fa|',['lse']), ('keywords[Tr|',['ue']), ('keywords[str|',['','s'])])
+    ('keywords[Fa|',['lse']), ('keywords[Tr|',['ue']), ('keywords[str|',['','s']),
+    ('implicit[10|',['00']), ('inherited["|',['blablu"']), ('d["fo|',['o"']),
+    ('d["foo"]["ba|',['r"']), ('(d["foo"])["ba|',['r"']), ('((d["foo"]))["ba|',['r"'])])
 def test_key_suffix(src,suffixes):
+    class Inherited(dict): pass
     strs = dict(asdf=1, foo=2, fbar=3)
     casted = dict(strs,f3=4)
     ns = dict(ints={1:'',50:3.}, strs=strs, binary={b'asdf':1}, mixed={1:2,1.1:4,None:6,r'a\sdf':8,b'foo':9},
-        casted=casted, casted_mod=dict(casted, fuuu=8, full=8), keywords={None:1, False:2, 'a':3})
+        casted=casted, casted_mod=dict(casted, fuuu=8, full=8), keywords={None:1, False:2, 'a':3},
+        implicit={1000:3}, inherited=Inherited(blablu=3), d={'foo':{'bar':1}})
     left,_,right = src.partition('|')
     cell = left+right
     matches = Completer(ns).complete(cell,len(left))

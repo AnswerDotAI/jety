@@ -169,23 +169,6 @@ def test_partial_signature(args,kwargs,first):
     assert info.active_parameter==0
     assert [p.label.partition('=')[0] for p in info.signatures[0].parameters] == list('abc' if first=='a' else 'bc')
 
-@pytest.mark.parametrize('src,expected', [
-    ('strs[|', ["'asdf'","'fbar'","'foo'"]), ('strs[|]', ["'asdf'","'fbar'","'foo'"]),
-    ("strs['|", ["'asdf'", "'fbar'", "'foo'"]), ("strs['|]", ["'asdf'", "'fbar'", "'foo'"]),
-    ('strs["|]', ['"asdf"', '"fbar"', '"foo"']), ('mixed[|', [r"'a\\sdf'",'1','1.1','None',"b'foo'"]),
-    ('mixed[1|', ['1','1.1']), ('mixed[Non|',['None']), ('implicit[10|',['1000']), ('inherited["|', ['"blablu"']),
-    ('d["fo|',['"foo"']), ('d["foo"]["ba|',['"bar"']), ('(d["foo"])["ba|',['"bar"']), ('((d["foo"]))["ba|',['"bar"'])])
-def test_key_edits(src,expected):
-    class Inherited(dict): pass
-    ns = dict(strs=dict(asdf=1,foo=2,fbar=3), mixed={1:2,1.1:4,None:6,r'a\sdf':8,b'foo':9},
-        implicit={1000:3}, inherited=Inherited(blablu=3), d={'foo':{'bar':1}})
-    before,_,after = src.partition('|')
-    prefix = before.rpartition('[')[0]+'['
-    matches = Completer(ns).complete(before+after, len(before))
-    if before.endswith('['): matches = [m for m in matches if m.type=='value']
-    edits = {before[:m.start]+m.text+(before+after)[m.end:] for m in matches}
-    assert edits == {prefix+k+after for k in expected}
-
 @pytest.mark.parametrize('expr, member', [
     ('d[1]', 'bit_length'), ('d["asdf"]','hex'), ('d[r"asdf"]', 'hex')])
 def test_inferred_dict_value(expr,member): assert member in names(expr+'.'+member, d={1:2,'asdf':1.})

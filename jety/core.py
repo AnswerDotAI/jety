@@ -9,6 +9,7 @@ from types import MethodType, ModuleType, UnionType
 from typing import get_args, get_origin
 
 from fastcore.utils import *
+from fastcore.pyparse import PySource
 
 from . import live, ty
 from .live import Completion, Inspection, Parameter, Signature
@@ -26,17 +27,18 @@ def _module(obj) -> str | None:
 
 def _references(code:str):
     "Collect root names and the position after any future imports, even in an unfinished cell."
-    names,prev,future,at = {},'',False,0
-    lines = code.splitlines(keepends=True)
+    names,prev,future,end = {},'',False,None
     for t in live.code_tokens(code):
         if t.type==tokenize.NAME and prev!='.': names[t.string] = None
         if prev=='from' and t.string=='__future__': future = True
         if future and (t.type==tokenize.NEWLINE or t.string==';'):
-            at = sum(map(len, lines[:t.end[0]-1])) + t.end[1]
-            if t.string==';':
-                while at < len(code) and code[at] in ' \t': at += 1
-            future = False
+            end,future = t.end,False
         prev = t.string
+    if not end: return names,0
+    line,col = end
+    at = min(len(code), PySource(code).offsets[line-1]+col)
+    if code[at-1]==';':
+        while at<len(code) and code[at] in ' \t': at += 1
     return names,at
 
 def _annotation(typ, ns:dict, imports:set) -> str | None:
