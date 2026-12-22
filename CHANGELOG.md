@@ -2,6 +2,13 @@
 
 <!-- do not remove -->
 
+## 0.1.4
+
+### Bug Fixes
+
+- Preserve Python expressions in completion and signature help ([#4](https://github.com/AnswerDotAI/jety/pull/4)), thanks to [@jph00](https://github.com/jph00)
+
+
 ## 0.1.3
 
 ### Bug Fixes
