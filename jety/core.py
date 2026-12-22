@@ -89,26 +89,20 @@ def analysis_source(ns:dict, code:str, pos:int) -> tuple[str,int]:
     if prefix and at and not code[:at].endswith('\n'): prefix = '\n'+prefix
     return code[:at]+prefix+code[at:], pos+len(prefix) if pos>=at else pos
 
-_kinds = {2:'method', 3:'function', 5:'attribute', 6:'variable', 7:'class', 9:'module', 10:'property', 14:'keyword', 17:'file', 19:'folder'}
+_kinds = {2:'method', 3:'function', 5:'attribute', 6:'variable', 7:'class', 9:'module', 10:'property', 12:'value', 14:'keyword', 17:'file', 19:'folder'}
 
 def _static_items(res:ty.LspResult, ctx:live.CompletionContext) -> Iterator[Completion]:
     for item in (res['items'] if isinstance(res,dict) else res or ()):
         text = item.get('insertText', item['label'])
-        if not text.startswith(ctx.part): continue
-        if ctx.kind=='key':
-            if item.get('kind')==12: yield ctx.item(text+ctx.close, 'value')
-            continue
-        kind = 'param' if text.endswith('=') else _kinds.get(item.get('kind'), 'variable')
-        if ctx.params_only and kind!='param': continue
-        if kind=='param' and ctx.kind=='name' and text[:-1] in ctx.keys: continue
-        if text=='import' and not ctx.tail[:1].isspace(): text += ' '
-        yield ctx.item(text, kind, item.get('detail', ''))
+        kind = _kinds.get(item.get('kind'), 'variable')
+        if kind!='value' and text.endswith('='): kind = 'param'
+        if m := ctx.match(text, kind, item.get('detail', '')): yield m
 
-def _merge(ctx:live.CompletionContext, ns:dict, items:list[Completion], res:ty.LspResult) -> list[Completion]:
+def _merge(ctx:live.CompletionContext, ns:dict, items:list[Completion], static:Iterator[Completion]) -> list[Completion]:
     "Live matches win ties. Keep each provider's order within a rank."
-    if ctx.kind=='key': return items or list(_static_items(res,ctx))
+    if ctx.kind=='key': return items or list(static)
     out = {}
-    for item in itertools.chain(items, _static_items(res, ctx)):
+    for item in itertools.chain(items, static):
         text = item.text
         if text in out or (text.startswith('__') and not ctx.part.startswith('__')): continue
         if item.type=='param': item.rank = 1
@@ -161,11 +155,8 @@ class Completer:
     def _complete(self, code:str, pos:int|None, async_:bool=False):
         ctx = live.CompletionContext(code, pos)
         items,static = ctx.candidates(self.ns, check_shadow=ty.available())
-        res = None
-        if static:
-            tail = ctx.close+']' if ctx.kind=='key' and ctx.close else ctx.tail
-            res = self._query('completion', ctx.src+tail, len(ctx.src), async_)
-        return then(res, lambda r:_merge(ctx, self.ns, items, r))
+        res = self._query('completion', *ctx.query_source(), async_) if static else None
+        return then(res, lambda r:_merge(ctx, self.ns, items, _static_items(r,ctx)))
 
     def complete(self,
         code:str, # Current cell

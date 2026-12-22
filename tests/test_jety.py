@@ -31,6 +31,9 @@ def test_live():
     assert _apply(c, 'row.vi|', 'virtual') == 'row.virtual'
     assert _apply(c, 'print(row); row.vi|', 'virtual') == 'print(row); row.virtual'
     assert _apply(c, 'return (row).vi|', 'virtual') == 'return (row).virtual'
+    assert not live.complete(dict(aorb=ns['row']), '(a or b).vi')
+    assert live.target("f(\n    (a or b).plot(") == ('(a or b).plot', [None])
+    assert 'read_text' in [m.text for m in live.complete(ns, 'print(row\n    .sub.read_t')]
     assert _apply(c, '# row = 0\nrow.vi|', 'virtual') == '# row = 0\nrow.virtual'
     assert _apply(c, 'y = paths[0].read_t|', 'read_text') == 'y = paths[0].read_text'
     assert _apply(c, "f(rows['first'].sub.read_t|)", 'read_text') == "f(rows['first'].sub.read_text)"
@@ -101,6 +104,11 @@ def test_static_fallback():
     assert _apply(c, 'from datetime import timedel|', 'timedelta') == 'from datetime import timedelta'
     assert _apply(c, 'p.read_text().up|', 'upper') == 'p.read_text().upper'
     assert _apply(c, "f('🍎', root().read_text().up|)", 'upper') == "f('🍎', root().read_text().upper)"
+    schema = r'''from typing import TypedDict
+Options = TypedDict('Options', {'color=': str})
+opts: Options = ...
+opts['co|']'''
+    assert _apply(c, schema, 'color=') == schema.replace('co|', 'color=')
     definition = r'''def draw(label: str, n: int) -> int:
     """Draw a plot.
 
@@ -122,6 +130,7 @@ def test_static_fallback():
 @pytest.mark.parametrize('src', [
     'def f(p: Path):\n    p.', "p = Path('.')\np.", "a, (b, p) = 1, (2, Path('.'))\np.",
     "for p in [Path('.')]:\n    p.", 'from pathlib import Path as p\np.',
+    "p = Path('.')\n( # local receiver\n p ).",
     "from __future__ import annotations\np = Path('.')\np."])
 def test_rebinding(src):
     c = Completer(dict(Path=Path, p='old'))
