@@ -137,7 +137,7 @@ _strs = ("'asdf'", "'fbar'", "'foo'")
     ('strs[|',_strs), ('strs[|]',_strs), ("strs['|",["asdf'","fbar'","foo'"]), ("strs['|]",["asdf'","fbar'","foo'"]),
     ('strs["|]',['asdf"','fbar"','foo"']), ('strs["|"]',['asdf','fbar','foo']),
     ('strs["""|]',['asdf"""','fbar"""','foo"""']), ('strs[b"|]',[]),
-    ('strs[r"asd|',['f"']), ('strs[r"asd|"',['f']), ('strs[R"asd|',['f"']), ('strs[ R"asd|',['f"']),
+    ('raw[r"a|]', ['\\\\"']), ('strs[r"asd|',['f"']), ('strs[r"asd|"',['f']), ('strs[R"asd|',['f"']), ('strs[ R"asd|',['f"']),
     ('strs[\tR"asd|',['f"']), ('strs[\nR"asd|',['f"']), ('strs[f"asd|',[]),
     ('binary[br"""asd|',['f"""']), ('binary[br"""asd|"""',['f']), ('strs[ \t"""asd|"""',['f']),
     ('strs["f|',['bar"','oo"']), ('strs["f|"',['bar','oo']), ('strs["f|]',['bar"','oo"']), ('strs["f|"]',['bar','oo']),
@@ -151,8 +151,8 @@ def test_key_suffix(src,suffixes):
     class Inherited(dict): pass
     strs = dict(asdf=1, foo=2, fbar=3)
     casted = dict(strs,f3=4)
-    ns = dict(ints={1:'',50:3.}, strs=strs, binary={b'asdf':1}, mixed={1:2,1.1:4,None:6,r'a\sdf':8,b'foo':9},
-        casted=casted, casted_mod=dict(casted, fuuu=8, full=8), keywords={None:1, False:2, 'a':3},
+    ns = dict(ints={1:'',50:3.}, strs=strs, binary={b'asdf':1}, mixed={1:2,1.1:4,None:6,r'a\sdf':8,b'foo':9,float('inf'):1},
+        raw={'a\x00':0, 'a\\\\':1}, casted=casted, casted_mod=dict(casted, fuuu=8, full=8), keywords={None:1, False:2, 'a':3},
         implicit={1000:3}, inherited=Inherited(blablu=3), d={'foo':{'bar':1}})
     left,_,right = src.partition('|')
     cell = left+right

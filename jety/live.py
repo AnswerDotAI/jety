@@ -10,9 +10,10 @@ from types import MemberDescriptorType, ModuleType
 
 from fastcore.utils import *
 from fastcore.docments import docments, docstring, format_params
+from fastcore.pyparse import PySource
 
 __all__ = ['Completion', 'Parameter', 'Signature', 'Inspection', 'lookup', 'compact_signature', 'word_start', 'code_tokens',
-           'shadowed', 'CompletionContext', 'candidates', 'complete', 'target', 'inspect_name']
+           'shadowed', 'quoted_text', 'CompletionContext', 'candidates', 'complete', 'target', 'inspect_name']
 
 class Completion(BasicRepr):
     "Replace code[start:end] with text. Lower ranks come first."
@@ -40,54 +41,67 @@ class Inspection(BasicRepr):
                 text = '\n'.join(filter(None, (s.label, s.documentation.rstrip(), *notes)))
         store_attr()
 
-def _tokens(src:str, in_call=False) -> list[str] | None:
+def _statement(src:str, in_call=False):
     "Suppress suggestions in strings, but keep the enclosing call for signature help."
     ts = []
     try:
         for t in tokenize.generate_tokens(io.StringIO(src).readline):
             if t.type == tokenize.COMMENT and not t.line.endswith('\n'): return
-            if t.type == tokenize.ERRORTOKEN and t.string in ("'", '"'): return ts if in_call else None
+            if t.type == tokenize.ERRORTOKEN and t.string in ("'", '"'): return _Statement(src, ts) if in_call else None
             if not t.string or t.type in (tokenize.INDENT, tokenize.DEDENT, tokenize.NL, tokenize.COMMENT): continue
             if t.type == tokenize.NEWLINE or t.string == ';': ts.clear()
-            else: ts.append(t.string)
+            else: ts.append(t)
     except tokenize.TokenError as e:
         if not in_call and 'multi-line statement' not in e.args[0]: return
     except IndentationError: pass
-    return ts
+    return _Statement(src, ts)
 
-def _name(ts:list[str]) -> str:
-    "Trailing receiver, including dotted attributes and bracketed indices."
-    depth = 0
-    for i in reversed(range(len(ts))):
-        t = ts[i]
-        if t in (']', ')'): depth += 1
-        elif depth:
-            if t in ('[', '('): depth -= 1
-            if not depth and t=='(' and (not i or (ts[i-1] not in (')',']') and (not ts[i-1].isidentifier() or keyword.iskeyword(ts[i-1])))):
-                return ''.join(ts[i:])
-        elif t=='.': continue
-        elif not t.isidentifier() or (keyword.iskeyword(t) and i < len(ts)-1): break
-        elif not i or ts[i-1]!='.': return ''.join(ts[i:])
-    return ''
+class _Statement:
+    "Tokens of the unfinished statement and their original source spans."
+    def __init__(self, src, tokens):
+        self.src,self.tokens = src,tokens
+        self.words = [t.string for t in tokens]
 
-def _groups(ts:list[str]):
-    "Enclosing brackets, innermost first. Only calls have argument keys."
-    stack = []
-    for i,t in enumerate(ts):
-        if t in ('(', '[', '{'): stack.append((i, [i+1]))
-        elif t in (')', ']', '}') and stack: stack.pop()
-        elif t == ',' and stack: stack[-1][1].append(i+1)
-    for i,starts in reversed(stack):
-        op = ts[i]
-        if op=='(' and i>=2 and ts[i-2] in ('def','class'): op = ts[i-2]
-        name,keys = _call(ts, i, starts) if op=='(' and i else ('', [])
-        yield op,name,keys
+    def _text(self, start, end):
+        offsets = PySource(self.src).offsets
+        def pos(line,col): return offsets[line-1]+col
+        return self.src[pos(*self.tokens[start].start):pos(*self.tokens[end-1].end)]
 
-def _call(ts:list[str], i:int, starts:list[int]) -> tuple[str,ArgKeys]:
-    name = _name(ts[:i])
-    if not name and i>=2 and ts[i-2]=='.': name = ''.join(ts[:i])
-    if not name and ts[i-1] not in (')',']'): return '',[]
-    return name, [ts[j] if j+1<len(ts) and ts[j+1]=='=' else None for j in starts]
+    def name(self, end=None):
+        "Trailing receiver, including dotted attributes and bracketed indices."
+        ts = self.words
+        if end is None: end = len(ts)
+        depth = 0
+        for i in reversed(range(end)):
+            t = ts[i]
+            if t in (']', ')'): depth += 1
+            elif depth:
+                if t in ('[', '('): depth -= 1
+                if depth or t!='(': continue
+                prev = ts[i-1] if i else ''
+                if prev not in (')',']') and (not prev.isidentifier() or keyword.iskeyword(prev)): return self._text(i,end)
+            elif t=='.': continue
+            elif not t.isidentifier() or (keyword.iskeyword(t) and i < end-1): break
+            elif not i or ts[i-1]!='.': return self._text(i,end)
+        return ''
+
+    def groups(self):
+        "Enclosing brackets, innermost first. Only calls have argument keys."
+        ts,stack = self.words,[]
+        for i,t in enumerate(ts):
+            if t in ('(', '[', '{'): stack.append((i, [i+1]))
+            elif t in (')', ']', '}') and stack: stack.pop()
+            elif t == ',' and stack: stack[-1][1].append(i+1)
+        for i,starts in reversed(stack):
+            op = ts[i]
+            if op=='(' and i>=2 and ts[i-2] in ('def','class'): op = ts[i-2]
+            name,keys = '',[]
+            if op=='(' and i:
+                name = self.name(i)
+                if not name and i>=2 and ts[i-2]=='.': name = self._text(0,i)
+                if name or ts[i-1] in (')',']'):
+                    keys = [ts[j] if j+1<len(ts) and ts[j+1]=='=' else None for j in starts]
+            yield op,name,keys
 
 _missing = object()
 
@@ -123,7 +137,7 @@ def lookup(ns:dict, name:str, default=None):
     Methods bind to their receiver. Properties are returned as descriptors, never invoked."""
     if not name: return default
     if name.isidentifier(): return ns.get(name, vars(builtins).get(name, default))
-    try: node = ast.parse(name, mode='eval').body
+    try: node = ast.parse(f'({name})', mode='eval').body
     except SyntaxError: return default
     obj = _resolve(ns, node)
     return default if obj is _missing else obj
@@ -188,9 +202,8 @@ def _kw_binds(ts:list[str], i:int, target:str) -> bool:
 
 def shadowed(code:str, name:str) -> bool:
     "Does the cell potentially bind this receiver's root? Leave scope resolution to the analyzer."
-    root = re.match(r'\w+', name.lstrip('('))
-    if not root or root[0] not in code: return False
-    target = root[0]
+    target = next((t.string for t in code_tokens(name) if t.type==tokenize.NAME), None)
+    if not target or target not in code: return False
     ts = ['\n' if t.type==tokenize.NEWLINE else t.string for t in code_tokens(code)]
     depth,start = 0,0
     seen = annotation = False
@@ -206,6 +219,22 @@ def shadowed(code:str, name:str) -> bool:
         elif not annotation and s==target and (not i or ts[i-1]!='.') and i+1<len(ts) and ts[i+1] not in ('.','[','('): seen = True
     return False
 
+def quoted_text(value:str|bytes, quote:str, prefix:str='') -> str | None:
+    "Text to insert inside a Python string literal, or None when its prefix and delimiter cannot represent the value."
+    prefix = prefix.lower()
+    binary = 'b' in prefix
+    if type(value) is not (bytes if binary else str): return
+    if 'r' in prefix:
+        if binary and not value.isascii(): return
+        text = value.decode() if binary else value
+        if quote in text or text.endswith(quote[0]) or '\0' in text or '\n' in text or '\r' in text: return
+        if (len(text)-len(text.rstrip('\\'))) % 2: return
+    else:
+        rendered = repr(value).removeprefix('b')
+        text = rendered[1:-1]
+        if rendered[0]!=quote[0]: text = text.replace(quote[0], '\\'+quote[0])
+    return text.replace('{', '{{').replace('}', '}}') if 'f' in prefix else text
+
 _key_pat = re.compile(r"""(?i)\[\s*(?:(br|rb|b|r)?('{3}|"{3}|['"])([^'"\n]*)|(-?\d+(?:\.\d*)?))?\Z""")
 
 class CompletionContext(BasicRepr):
@@ -220,18 +249,19 @@ class CompletionContext(BasicRepr):
         self.end = _word_end(code,pos) if self.part or m else pos
         self.tail = code[self.end:]
         self.params_only = False
-        ts = _tokens(src[:m.start() if m else self.start])
+        stmt = _statement(src[:m.start() if m else self.start])
+        ts = stmt.words if stmt else None
         if ts is None or ts[:1]==['%']: self.kind = 'skip'
-        elif m: self._key(ts, m)
+        elif m: self._key(stmt, m)
         elif ts and ts[0] in ('from','import'): self.kind = 'import'
         elif ts and ts[-1] in ('def','class','as'): self.kind = 'binding'
-        elif ts and ts[-1]=='.': self.kind,self.name = 'attr',_name(ts[:-1])
-        else: self._name_context(ts)
+        elif ts and ts[-1]=='.': self.kind,self.name = 'attr',stmt.name(len(ts)-1)
+        else: self._name_context(stmt)
 
-    def _key(self, ts, m):
-        self.kind,self.name = 'key',_name(ts)
+    def _key(self, stmt, m):
+        self.kind,self.name = 'key',stmt.name()
         prefix,self.quote,text,number = m.groups('')
-        self.binary,self.raw = 'b' in prefix.lower(),'r' in prefix.lower()
+        self.prefix = prefix.lower()
         self.part = text or number
         self.start = len(self.src)-len(self.part)
         # Replace the whole literal, including decimal points and spaces past the cursor.
@@ -243,33 +273,41 @@ class CompletionContext(BasicRepr):
         self.tail = self.code[self.end:]
         self.close = '' if self.tail.startswith(self.quote) else self.quote
 
-    def _name_context(self, ts):
-        groups = _groups(ts) if ts and ts[-1] in ('(', ',') else ()
+    def _name_context(self, stmt):
+        groups = stmt.groups() if stmt.words and stmt.words[-1] in ('(', ',') else ()
         op,self.name,self.keys = first(groups) or ('', '', [])
         if op=='def': self.kind = 'binding'
-        else: self.kind = 'name' if not ts or self.part or self.keys else 'skip'
+        else: self.kind = 'name' if not stmt.words or self.part or self.keys else 'skip'
         if not self.keys: return
         keyword_arg = self.tail.startswith('=') and not self.tail.startswith('==')
         self.params_only = not self.part or keyword_arg
         if keyword_arg: self.end += 1
 
+    def query_source(self) -> tuple[str,int]:
+        "Cell and cursor for a static query, replacing the word's suffix and closing an open key."
+        tail = self.close+']' if self.kind=='key' and self.close else self.tail
+        return self.src+tail,len(self.src)
+
     def item(self, text:str, kind:str, signature:str='') -> Completion:
         "Make a completion replacing the same prefix for either provider."
+        if text=='import' and kind=='keyword' and not self.tail[:1].isspace(): text += ' '
         return Completion(text, self.start, self.end, kind, signature)
 
+    def match(self, text:str, kind:str, signature:str='') -> Completion | None:
+        "Filter candidates and turn a matching key or keyword argument into a replacement."
+        if not text.startswith(self.part): return
+        if self.kind=='key':
+            if kind!='value': return
+            text += self.close
+        elif kind=='param':
+            if self.kind=='name' and text[:-1] in self.keys: return
+        elif self.params_only: return
+        return self.item(text,kind,signature)
+
     def _literal(self, k):
-        if not self.quote:
-            if type(k) in (str, bytes, int, float, bool, type(None)): return repr(k)
-            return
-        if type(k) is not (bytes if self.binary else str): return
-        if self.raw:
-            if self.binary and not k.isascii(): return
-            s = k.decode() if self.binary else k
-            if self.quote in s or s.endswith('\\') or '\n' in s or '\r' in s: return
-            return s
-        text = repr(k).removeprefix('b')
-        q = self.quote[0]
-        return text[1:-1] if text[0]==q else text[1:-1].replace(q, '\\'+q)
+        if self.quote: return quoted_text(k, self.quote, self.prefix)
+        if type(k) is float and not math.isfinite(k): return
+        if type(k) in (str, bytes, int, float, bool, type(None)): return repr(k)
 
     def _keys(self, obj) -> list[Completion]:
         if isinstance(obj, Mapping): keys = obj
@@ -279,13 +317,12 @@ class CompletionContext(BasicRepr):
         elif (pd := sys.modules.get('pandas')) and isinstance(obj, pd.DataFrame): keys = obj.columns
         elif (np := sys.modules.get('numpy')) and isinstance(obj, (np.ndarray, np.void)): keys = obj.dtype.names or ()
         else: return []
-        return [self.item(s+self.close, 'value') for s in map(self._literal, keys) if s is not None and s.startswith(self.part)]
+        return [m for s in map(self._literal, keys) if s is not None and (m := self.match(s, 'value'))]
 
     def _params(self, sig:inspect.Signature) -> list[Completion]:
         used = self.keys[:-1].count(None)
         def eligible(i,p): return p.kind==p.KEYWORD_ONLY or (p.kind==p.POSITIONAL_OR_KEYWORD and i>=used)
-        return [self.item(p.name+'=', 'param') for i,p in enumerate(sig.parameters.values())
-                if eligible(i,p) and p.name not in self.keys and p.name.startswith(self.part)]
+        return [m for i,p in enumerate(sig.parameters.values()) if eligible(i,p) and (m := self.match(p.name+'=', 'param'))]
 
     def _names(self, names, get) -> Iterator[Completion]:
         for k in sorted(k for k in names if isinstance(k,str) and k.startswith(self.part)):
@@ -298,7 +335,7 @@ class CompletionContext(BasicRepr):
         if self.kind in ('import','binding'): return [],True
         obj = _missing if (check_shadow and shadowed(self.code,self.name)) else lookup(ns, self.name, _missing)
         if self.kind=='key':
-            if obj is _missing: return [],bool(self.name and self.quote and not self.binary)
+            if obj is _missing: return [],bool(self.name and self.quote and 'b' not in self.prefix)
             return self._keys(obj),False
         if self.kind=='attr':
             if obj is _missing or isinstance(obj, property): return [],True
@@ -324,11 +361,11 @@ def complete(ns:dict, code:str, cursor_pos:int=None) -> list[Completion]:
 def target(code:str, cursor_pos:int=None) -> tuple[str,ArgKeys]:
     "Return the enclosing callable or name at the cursor and its argument keywords (None for positional arguments)."
     pos = ifnone(cursor_pos, len(code))
-    ts = _tokens(code[:_word_end(code, pos)], in_call=True)
-    if ts is None: return '',[]
-    for _,name,keys in _groups(ts):
+    stmt = _statement(code[:_word_end(code, pos)], in_call=True)
+    if stmt is None: return '',[]
+    for _,name,keys in stmt.groups():
         if keys: return name,keys
-    return _name(ts),[]
+    return stmt.name(),[]
 
 def inspect_name(
     ns:dict, # Live namespace
