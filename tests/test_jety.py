@@ -30,6 +30,7 @@ def test_live():
     assert _apply(c, 'print(row.tot|)', 'total') == 'print(row.total)'
     assert _apply(c, 'row.vi|', 'virtual') == 'row.virtual'
     assert _apply(c, 'print(row); row.vi|', 'virtual') == 'print(row); row.virtual'
+    assert _apply(c, 'rows[row] = 1; row.vi|', 'virtual') == 'rows[row] = 1; row.virtual'
     assert _apply(c, 'return (row).vi|', 'virtual') == 'return (row).virtual'
     assert not live.complete(dict(aorb=ns['row']), '(a or b).vi')
     assert live.target("f(\n    (a or b).plot(") == ('(a or b).plot', [None])

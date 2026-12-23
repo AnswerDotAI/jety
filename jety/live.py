@@ -47,25 +47,32 @@ def _statement(src:str, in_call=False):
     try:
         for t in tokenize.generate_tokens(io.StringIO(src).readline):
             if t.type == tokenize.COMMENT and not t.line.endswith('\n'): return
-            if t.type == tokenize.ERRORTOKEN and t.string in ("'", '"'): return _Statement(src, ts) if in_call else None
+            if t.type == tokenize.ERRORTOKEN and t.string in ("'", '"'): return _Tokens(src, ts) if in_call else None
             if not t.string or t.type in (tokenize.INDENT, tokenize.DEDENT, tokenize.NL, tokenize.COMMENT): continue
             if t.type == tokenize.NEWLINE or t.string == ';': ts.clear()
             else: ts.append(t)
     except tokenize.TokenError as e:
         if not in_call and 'multi-line statement' not in e.args[0]: return
     except IndentationError: pass
-    return _Statement(src, ts)
+    return _Tokens(src, ts)
 
-class _Statement:
-    "Tokens of the unfinished statement and their original source spans."
+class _Tokens:
+    "Tokens and their source spans in a statement or a whole cell."
     def __init__(self, src, tokens):
         self.src,self.tokens = src,tokens
-        self.words = [t.string for t in tokens]
+        self.words = ['\n' if t.type==tokenize.NEWLINE else t.string for t in tokens]
 
     def _text(self, start, end):
         offsets = PySource(self.src).offsets
         def pos(line,col): return offsets[line-1]+col
         return self.src[pos(*self.tokens[start].start):pos(*self.tokens[end-1].end)]
+
+    def assigns(self, start, eq, target):
+        "Parse only the target of an assignment, since the value can be unfinished."
+        if target not in self.words[start:eq]: return False
+        try: tree = ast.parse(self._text(start, eq+1)+'None')
+        except SyntaxError: return False
+        return any(isinstance(n, ast.Name) and n.id==target and isinstance(n.ctx, ast.Store) for n in ast.walk(tree))
 
     def name(self, end=None):
         "Trailing receiver, including dotted attributes and bracketed indices."
@@ -204,19 +211,17 @@ def shadowed(code:str, name:str) -> bool:
     "Does the cell potentially bind this receiver's root? Leave scope resolution to the analyzer."
     target = next((t.string for t in code_tokens(name) if t.type==tokenize.NAME), None)
     if not target or target not in code: return False
-    ts = ['\n' if t.type==tokenize.NEWLINE else t.string for t in code_tokens(code)]
+    cell = _Tokens(code, list(code_tokens(code)))
+    ts = cell.words
     depth,start = 0,0
-    seen = annotation = False
     for i,s in enumerate(ts):
         if s in ('(', '[', '{'): depth += 1
         elif s in (')', ']', '}'): depth = max(0, depth-1)
         elif not depth and s in ('\n', ';', '=', ':'):
-            if s=='=' and seen: return True
+            if s=='=' and cell.assigns(start, i, target): return True
             if s==':' and i and ts[i-1]==target and (i==start+1 or ts[i-2]=='case'): return True
-            annotation = s==':' and ts[start] not in _block_kws
-            start,seen = i+1,False
+            if s!=':' or ts[start] in _block_kws: start = i+1
         elif _kw_binds(ts, i, target): return True
-        elif not annotation and s==target and (not i or ts[i-1]!='.') and i+1<len(ts) and ts[i+1] not in ('.','[','('): seen = True
     return False
 
 def quoted_text(value:str|bytes, quote:str, prefix:str='') -> str | None:
