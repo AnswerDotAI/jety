@@ -2,6 +2,13 @@
 
 <!-- do not remove -->
 
+## 0.1.5
+
+### Bug Fixes
+
+- Keep live completions for names used as assignment indices ([#5](https://github.com/AnswerDotAI/jety/pull/5)), thanks to [@jph00](https://github.com/jph00)
+
+
 ## 0.1.4
 
 ### Bug Fixes
