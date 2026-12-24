@@ -367,6 +367,14 @@ def target(code:str, cursor_pos:int=None) -> tuple[str,ArgKeys]:
         if keys: return name,keys
     return stmt.name(),[]
 
+def _active_parameter(params, keys):
+    if not keys: return 0
+    key = keys[-1]
+    for i,p in enumerate(params):
+        if not key:
+            if i==len(keys)-1 or p.kind==p.VAR_POSITIONAL: return i
+        elif p.kind==p.VAR_KEYWORD or (p.name==key and p.kind in (p.POSITIONAL_OR_KEYWORD, p.KEYWORD_ONLY)): return i
+
 def inspect_name(
     ns:dict, # Live namespace
     name:str, # Name or dotted path
@@ -381,22 +389,18 @@ def inspect_name(
         return Inspection(buf.getvalue().strip())
     obj = lookup(ns, name, _missing)
     if obj is _missing: return
+    source = obj.func if isinstance(obj, partial) else obj
     text = ''
     if detail_level:
-        try: text = inspect.getsource(obj.func if isinstance(obj, partial) else obj)
+        try: text = inspect.getsource(source)
         except (OSError, TypeError): pass
     doc = docstring(type(obj) if isinstance(obj,str) else obj)
     if not (sig := display_signature(obj)): return Inspection(text or f'{name}: {type(obj).__name__}\n{doc}'.rstrip())
     ps = sig.parameters
-    idx = max(0, len(keys)-1)
-    if keys and (key := keys[-1]):
-        def matches(p): return p.kind==p.VAR_KEYWORD or (p.name==key and p.kind in (p.POSITIONAL_OR_KEYWORD, p.KEYWORD_ONLY))
-        idx = first_match(ps.values(), matches)
-    else: idx = min(idx, first_match(ps.values(), lambda p:p.kind==p.VAR_POSITIONAL, idx))
     parts = format_params(ps)
     label = name+'('+', '.join(s for s,_ in parts)+')'
     if sig.return_annotation is not sig.empty: label += ' -> '+inspect.formatannotation(sig.return_annotation)
-    try: notes = docments(obj.func if isinstance(obj,partial) else obj, returns=False, display=True)
+    try: notes = docments(source, returns=False, display=True)
     except (OSError, TypeError): notes = {}
     params = tuple(Parameter(s, notes.get(p.name) or '') for s,p in parts if p is not None)
-    return Inspection(text, (Signature(label, params, doc),), idx)
+    return Inspection(text, (Signature(label, params, doc),), _active_parameter(ps.values(), keys))
