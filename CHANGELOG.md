@@ -2,6 +2,13 @@
 
 <!-- do not remove -->
 
+## 0.1.6
+
+### Bug Fixes
+
+- Handle deferred annotations during completion and inspection ([#6](https://github.com/AnswerDotAI/jety/pull/6)), thanks to [@jph00](https://github.com/jph00)
+
+
 ## 0.1.5
 
 ### Bug Fixes
