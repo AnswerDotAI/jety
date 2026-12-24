@@ -149,11 +149,6 @@ def lookup(ns:dict, name:str, default=None):
     obj = _resolve(ns, node)
     return default if obj is _missing else obj
 
-def _signature(obj) -> inspect.Signature | None:
-    if callable(obj):
-        try: return inspect.signature(obj)
-        except (ValueError, TypeError): pass
-
 def _kind(v) -> str:
     if isinstance(v, ModuleType): return 'module'
     if isinstance(v, type): return 'class'
@@ -162,7 +157,7 @@ def _kind(v) -> str:
 
 def compact_signature(obj) -> str:
     "Format callable parameters without rendering defaults or annotations."
-    if not (sig := _signature(obj)): return ''
+    if not (sig := display_signature(obj)): return ''
     def brief(name,p): return name if p.default is p.empty else name+'=…'
     return '('+', '.join(s for s,_ in format_params(sig.parameters, brief))+')'
 
@@ -348,7 +343,7 @@ class CompletionContext(BasicRepr):
             if isinstance(obj,type): names = set(names).union(dir(type(obj)))
             items = list(self._names(names, partial(_attr, obj)))
             return items,not items
-        sig = _signature(obj) if self.keys else None
+        sig = display_signature(obj) if self.keys else None
         items = self._params(sig) if sig else []
         if self.params_only: return items,sig is None
         names = ns.keys() | vars(builtins).keys() | set(keyword.kwlist)
@@ -391,7 +386,7 @@ def inspect_name(
         try: text = inspect.getsource(obj.func if isinstance(obj, partial) else obj)
         except (OSError, TypeError): pass
     doc = docstring(type(obj) if isinstance(obj,str) else obj)
-    if not (sig := _signature(obj)): return Inspection(text or f'{name}: {type(obj).__name__}\n{doc}'.rstrip())
+    if not (sig := display_signature(obj)): return Inspection(text or f'{name}: {type(obj).__name__}\n{doc}'.rstrip())
     ps = sig.parameters
     idx = max(0, len(keys)-1)
     if keys and (key := keys[-1]):
@@ -401,7 +396,7 @@ def inspect_name(
     parts = format_params(ps)
     label = name+'('+', '.join(s for s,_ in parts)+')'
     if sig.return_annotation is not sig.empty: label += ' -> '+inspect.formatannotation(sig.return_annotation)
-    try: notes = docments(obj.func if isinstance(obj,partial) else obj, returns=False)
+    try: notes = docments(obj.func if isinstance(obj,partial) else obj, returns=False, display=True)
     except (OSError, TypeError): notes = {}
     params = tuple(Parameter(s, notes.get(p.name) or '') for s,p in parts if p is not None)
     return Inspection(text, (Signature(label, params, doc),), idx)
