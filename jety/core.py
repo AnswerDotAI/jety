@@ -63,8 +63,8 @@ def _annotation(typ, ns:dict, imports:set) -> str | None:
 def _binding(name, obj, ns, imports):
     if isinstance(obj, ModuleType): return f'import {obj.__name__} as {name}'
     if isinstance(obj, partial): obj = obj.func
-    if isinstance(obj, FunctionType) and (ret := obj.__annotations__.get('return')) is not None:
-        if ref := _annotation(ret, obj.__globals__, imports): return f'def {name}(*args, **kwargs) -> {ref}: ...'
+    if isinstance(obj, FunctionType) and (sig := display_signature(obj)) and sig.return_annotation is not sig.empty:
+        if ref := _annotation(sig.return_annotation, obj.__globals__, imports): return f'def {name}(*args, **kwargs) -> {ref}: ...'
     if isinstance(obj, (type, FunctionType, BuiltinFunctionType, MethodType)):
         if mod := _module(obj): return f'from {mod} import {obj.__name__} as {name}'
         return

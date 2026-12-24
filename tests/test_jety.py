@@ -97,6 +97,13 @@ def test_signature_display():
     assert 'epochs: int' in info.text and 'lr=original' in info.text
     assert len(seen) == 1
 
+    if sys.version_info >= (3,14):
+        def load(item:Later) -> Path: ...
+        c = Completer(dict(load=load))
+        assert c.complete('loa')[0].signature == '(item)'
+        assert 'Later' in c.inspect('load(').text
+        assert _apply(c, 'load(0).read_te|', 'read_text') == 'load(0).read_text'
+
 
 def test_static_fallback():
     def root() -> Path: raise AssertionError('completion ran user code')
