@@ -2,6 +2,13 @@
 
 <!-- do not remove -->
 
+## 0.1.7
+
+### Bug Fixes
+
+- Ignore literal f-string punctuation when calculating signature help ([#7](https://github.com/AnswerDotAI/jety/pull/7)), thanks to [@jph00](https://github.com/jph00)
+
+
 ## 0.1.6
 
 ### Bug Fixes
