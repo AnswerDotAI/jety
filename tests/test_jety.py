@@ -34,6 +34,7 @@ def test_live():
     assert _apply(c, 'return (row).vi|', 'virtual') == 'return (row).virtual'
     assert not live.complete(dict(aorb=ns['row']), '(a or b).vi')
     assert live.target("f(\n    (a or b).plot(") == ('(a or b).plot', [None])
+    assert live.target('f(f"{a};", f"{b})", f"{c},", ') == ('f', [None]*4)
     assert 'read_text' in [m.text for m in live.complete(ns, 'print(row\n    .sub.read_t')]
     assert _apply(c, '# row = 0\nrow.vi|', 'virtual') == '# row = 0\nrow.virtual'
     assert _apply(c, 'y = paths[0].read_t|', 'read_text') == 'y = paths[0].read_text'
