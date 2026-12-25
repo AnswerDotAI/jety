@@ -41,6 +41,11 @@ class Inspection(BasicRepr):
                 text = '\n'.join(filter(None, (s.label, s.documentation.rstrip(), *notes)))
         store_attr()
 
+def _word(t):
+    "Read names and operators as code, not punctuation in literal f-string text."
+    if t.type in (tokenize.NAME, tokenize.OP): return t.string
+    return '\n' if t.type==tokenize.NEWLINE else ''
+
 def _statement(src:str, in_call=False):
     "Suppress suggestions in strings, but keep the enclosing call for signature help."
     ts = []
@@ -49,7 +54,7 @@ def _statement(src:str, in_call=False):
             if t.type == tokenize.COMMENT and not t.line.endswith('\n'): return
             if t.type == tokenize.ERRORTOKEN and t.string in ("'", '"'): return _Tokens(src, ts) if in_call else None
             if not t.string or t.type in (tokenize.INDENT, tokenize.DEDENT, tokenize.NL, tokenize.COMMENT): continue
-            if t.type == tokenize.NEWLINE or t.string == ';': ts.clear()
+            if t.exact_type in (tokenize.NEWLINE, tokenize.SEMI): ts.clear()
             else: ts.append(t)
     except tokenize.TokenError as e:
         if not in_call and 'multi-line statement' not in e.args[0]: return
@@ -60,7 +65,7 @@ class _Tokens:
     "Tokens and their source spans in a statement or a whole cell."
     def __init__(self, src, tokens):
         self.src,self.tokens = src,tokens
-        self.words = ['\n' if t.type==tokenize.NEWLINE else t.string for t in tokens]
+        self.words = [_word(t) for t in tokens]
 
     def _text(self, start, end):
         offsets = PySource(self.src).offsets
@@ -174,7 +179,7 @@ def code_tokens(code:str) -> Iterator[tokenize.TokenInfo]:
     try:
         for t in tokenize.generate_tokens(io.StringIO(code).readline):
             if t.type==tokenize.ERRORTOKEN and t.string in ("'", '"'): break
-            if t.type in (tokenize.NAME, tokenize.OP, tokenize.NEWLINE): yield t
+            if _word(t): yield t
     except (tokenize.TokenError, IndentationError): pass
 
 _bind_end = {'for':('in', ':', ';', '\n'), 'import':(';', '\n'), 'as':(',', ':', ';', '\n')}
