@@ -2,6 +2,13 @@
 
 <!-- do not remove -->
 
+## 0.1.8
+
+### New Features
+
+- Inspect a live Python object under a supplied display name ([#8](https://github.com/AnswerDotAI/jety/pull/8)), thanks to [@jph00](https://github.com/jph00)
+
+
 ## 0.1.7
 
 ### Bug Fixes
