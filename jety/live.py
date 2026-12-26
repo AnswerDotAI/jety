@@ -13,7 +13,7 @@ from fastcore.docments import docments, docstring, format_params
 from fastcore.pyparse import PySource
 
 __all__ = ['Completion', 'Parameter', 'Signature', 'Inspection', 'lookup', 'compact_signature', 'word_start', 'code_tokens',
-           'shadowed', 'quoted_text', 'CompletionContext', 'candidates', 'complete', 'target', 'inspect_name']
+           'shadowed', 'quoted_text', 'CompletionContext', 'candidates', 'complete', 'target', 'inspect_name', 'inspect_object']
 
 class Completion(BasicRepr):
     "Replace code[start:end] with text. Lower ranks come first."
@@ -393,7 +393,10 @@ def inspect_name(
         Helper(output=buf).showtopic(name)
         return Inspection(buf.getvalue().strip())
     obj = lookup(ns, name, _missing)
-    if obj is _missing: return
+    if obj is not _missing: return inspect_object(obj, name, keys, detail_level)
+
+def inspect_object(obj, name:str, keys:Sequence[str|None]=(), detail_level:int=0) -> Inspection:
+    "Inspect `obj` under the display name `name`, with the argument keys and detail level of `inspect_name`."
     source = obj.func if isinstance(obj, partial) else obj
     text = ''
     if detail_level:
