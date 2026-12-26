@@ -145,7 +145,6 @@ class Completer:
     ): store_attr()
 
     def _query(self, method:str, code:str, pos:int, async_:bool):
-        if not ty.available(): return None
         source,pos = analysis_source(self.ns,code,pos)
         job = ty.submit(method, source, pos, self.timeout)
         if async_: return _await_ty(job)
@@ -154,8 +153,9 @@ class Completer:
 
     def _complete(self, code:str, pos:int|None, async_:bool=False):
         ctx = live.CompletionContext(code, pos)
-        items,static = ctx.candidates(self.ns, check_shadow=ty.available())
-        res = self._query('completion', *ctx.query_source(), async_) if static else None
+        has_ty = ty.available()
+        items,static = ctx.candidates(self.ns, check_shadow=has_ty)
+        res = self._query('completion', *ctx.query_source(), async_) if has_ty and static else None
         return then(res, lambda r:_merge(ctx, self.ns, items, _static_items(r,ctx)))
 
     def complete(self,
@@ -172,7 +172,9 @@ class Completer:
     def _inspect(self, code:str, pos:int|None, detail_level:int, async_:bool=False):
         pos = ifnone(pos, len(code))
         name,keys = live.target(code, pos)
-        info = None if (ty.available() and live.shadowed(code,name)) else live.inspect_name(self.ns, name, keys, detail_level)
+        has_ty = ty.available()
+        info = None if has_ty and live.shadowed(code,name) else live.inspect_name(self.ns, name, keys, detail_level)
+        if not has_ty: return info or Inspection()
         if info and (not keys or info.signatures): return info
         if keys: return then(self._query('signatureHelp', code, pos, async_), partial(_call_info, name, info))
         return then(self._query('hover', code, pos, async_), _hover)
