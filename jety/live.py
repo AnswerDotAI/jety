@@ -9,7 +9,7 @@ from functools import partialmethod
 from types import MemberDescriptorType, ModuleType
 
 from fastcore.utils import *
-from fastcore.docments import docments, docstring, format_params
+from fastcore.docments import docments, docstring, format_signature
 from fastcore.pyparse import PySource
 
 __all__ = ['Completion', 'Parameter', 'Signature', 'Inspection', 'lookup', 'compact_signature', 'word_start', 'code_tokens',
@@ -40,6 +40,18 @@ class Inspection(BasicRepr):
                 notes = [f'{p.label}: {p.documentation}' for p in s.parameters if p.documentation and p.documentation not in s.documentation]
                 text = '\n'.join(filter(None, (s.label, s.documentation.rstrip(), *notes)))
         store_attr()
+
+    @property
+    def signature_help(self) -> dict | None:
+        "Monaco signature help for this call, or None for plain text help."
+        if not self.signatures: return
+        def entry(obj, **fields):
+            if obj.documentation: fields['documentation'] = dict(value=obj.documentation)
+            return dict(label=obj.label, **fields)
+        sigs = [entry(s, parameters=[entry(p) for p in s.parameters]) for s in self.signatures]
+        res = dict(signatures=sigs, activeSignature=self.active_signature)
+        if self.active_parameter is not None: res['activeParameter'] = self.active_parameter
+        return res
 
 def _word(t):
     "Read names and operators as code, not punctuation in literal f-string text."
@@ -162,9 +174,7 @@ def _kind(v) -> str:
 
 def compact_signature(obj) -> str:
     "Format callable parameters without rendering defaults or annotations."
-    if not (sig := display_signature(obj)): return ''
-    def brief(name,p): return name if p.default is p.empty else name+'=…'
-    return '('+', '.join(s for s,_ in format_params(sig.parameters, brief))+')'
+    return format_signature(sig, compact=True)[0] if (sig := display_signature(obj)) else ''
 
 def word_start(src:str) -> int:
     "Start offset of the word being completed, given the text up to the cursor."
@@ -404,11 +414,8 @@ def inspect_object(obj, name:str, keys:Sequence[str|None]=(), detail_level:int=0
         except (OSError, TypeError): pass
     doc = docstring(type(obj) if isinstance(obj,str) else obj)
     if not (sig := display_signature(obj)): return Inspection(text or f'{name}: {type(obj).__name__}\n{doc}'.rstrip())
-    ps = sig.parameters
-    parts = format_params(ps)
-    label = name+'('+', '.join(s for s,_ in parts)+')'
-    if sig.return_annotation is not sig.empty: label += ' -> '+inspect.formatannotation(sig.return_annotation)
-    try: notes = docments(source, returns=False, display=True)
+    label,labels = format_signature(sig)
+    try: notes = docments(source, returns=False, sig=sig)
     except (OSError, TypeError): notes = {}
-    params = tuple(Parameter(s, notes.get(p.name) or '') for s,p in parts if p is not None)
-    return Inspection(text, (Signature(label, params, doc),), _active_parameter(ps.values(), keys))
+    params = tuple(Parameter(s, notes.get(k) or '') for k,s in labels.items())
+    return Inspection(text, (Signature(name+label, params, doc),), _active_parameter(sig.parameters.values(), keys))
