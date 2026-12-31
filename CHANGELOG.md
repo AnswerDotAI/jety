@@ -2,6 +2,13 @@
 
 <!-- do not remove -->
 
+## 0.1.10
+
+### Bug Fixes
+
+- Find the right method for signature help on literal expressions ([#10](https://github.com/AnswerDotAI/jety/pull/10)), thanks to [@jph00](https://github.com/jph00)
+
+
 ## 0.1.9
 
 ### New Features
