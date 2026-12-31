@@ -77,7 +77,24 @@ class _Tokens:
     "Tokens and their source spans in a statement or a whole cell."
     def __init__(self, src, tokens):
         self.src,self.tokens = src,tokens
-        self.words = [_word(t) for t in tokens]
+        self.words,self.stack = [],[]
+        start = 0
+        for i,tok in enumerate(tokens):
+            t = _word(tok)
+            prev = self.words[-1] if i else ''
+            self.words.append(t)
+            if keyword.iskeyword(prev) and t!='.': start = i
+            if t in ('(', '[', '{'):
+                # Grouping starts at the opener; calls and subscripts extend the preceding expression.
+                self.stack.append((i,start,[i+1]))
+                start = i+1
+            elif t in (')', ']', '}') and self.stack: _,start,_ = self.stack.pop()
+            elif tok.type==tokenize.NAME:
+                if prev!='.': start = i
+            elif t and t!='.':
+                if t==',' and self.stack: self.stack[-1][2].append(i+1)
+                start = i+1
+        self.start = start
 
     def _text(self, start, end):
         offsets = PySource(self.src).offsets
@@ -91,41 +108,23 @@ class _Tokens:
         except SyntaxError: return False
         return any(isinstance(n, ast.Name) and n.id==target and isinstance(n.ctx, ast.Store) for n in ast.walk(tree))
 
-    def name(self, end=None):
-        "Trailing receiver, including dotted attributes and bracketed indices."
-        ts = self.words
-        if end is None: end = len(ts)
-        depth = 0
-        for i in reversed(range(end)):
-            t = ts[i]
-            if t in (']', ')'): depth += 1
-            elif depth:
-                if t in ('[', '('): depth -= 1
-                if depth or t!='(': continue
-                prev = ts[i-1] if i else ''
-                if prev not in (')',']') and (not prev.isidentifier() or keyword.iskeyword(prev)): return self._text(i,end)
-            elif t=='.': continue
-            elif not t.isidentifier() or (keyword.iskeyword(t) and i < end-1): break
-            elif not i or ts[i-1]!='.': return self._text(i,end)
-        return ''
+    @property
+    def receiver(self):
+        "The trailing expression, excluding the dot that starts attribute completion."
+        end = len(self.words)
+        if end and self.words[-1]=='.': end -= 1
+        return self._text(self.start,end) if self.start<end else ''
 
     def groups(self):
         "Enclosing brackets, innermost first. Only calls have argument keys."
-        ts,stack = self.words,[]
-        for i,t in enumerate(ts):
-            if t in ('(', '[', '{'): stack.append((i, [i+1]))
-            elif t in (')', ']', '}') and stack: stack.pop()
-            elif t == ',' and stack: stack[-1][1].append(i+1)
-        for i,starts in reversed(stack):
+        ts = self.words
+        for i,start,args in reversed(self.stack):
             op = ts[i]
             if op=='(' and i>=2 and ts[i-2] in ('def','class'): op = ts[i-2]
-            name,keys = '',[]
-            if op=='(' and i:
-                name = self.name(i)
-                if not name and i>=2 and ts[i-2]=='.': name = self._text(0,i)
-                if name or ts[i-1] in (')',']'):
-                    keys = [ts[j] if j+1<len(ts) and ts[j+1]=='=' else None for j in starts]
-            yield op,name,keys
+            if op=='(' and start<i:
+                keys = [ts[j] if j+1<len(ts) and ts[j+1]=='=' else None for j in args]
+                yield op,self._text(start,i),keys
+            else: yield op,'',[]
 
 _missing = object()
 
@@ -270,11 +269,11 @@ class CompletionContext(BasicRepr):
         elif m: self._key(stmt, m)
         elif ts and ts[0] in ('from','import'): self.kind = 'import'
         elif ts and ts[-1] in ('def','class','as'): self.kind = 'binding'
-        elif ts and ts[-1]=='.': self.kind,self.name = 'attr',stmt.name(len(ts)-1)
+        elif ts and ts[-1]=='.': self.kind,self.name = 'attr',stmt.receiver
         else: self._name_context(stmt)
 
     def _key(self, stmt, m):
-        self.kind,self.name = 'key',stmt.name()
+        self.kind,self.name = 'key',stmt.receiver
         prefix,self.quote,text,number = m.groups('')
         self.prefix = prefix.lower()
         self.part = text or number
@@ -380,7 +379,7 @@ def target(code:str, cursor_pos:int=None) -> tuple[str,ArgKeys]:
     if stmt is None: return '',[]
     for _,name,keys in stmt.groups():
         if keys: return name,keys
-    return stmt.name(),[]
+    return stmt.receiver,[]
 
 def _active_parameter(params, keys):
     if not keys: return 0
